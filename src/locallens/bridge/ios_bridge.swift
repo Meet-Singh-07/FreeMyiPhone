@@ -249,7 +249,12 @@ case "delete":
         exit(1)
     }
     let files = (cam.mediaFiles as? [ICCameraFile]) ?? []
-    let targets = files.filter { wanted.contains(makeItemId($0)) }
+    let targets = files.filter { f in
+        let fullId = makeItemId(f)
+        let nameKey = "\(f.name ?? ""):\(f.fileSize)"
+        let bareName = f.name ?? ""
+        return wanted.contains(fullId) || wanted.contains(nameKey) || wanted.contains(bareName)
+    }
     if targets.isEmpty {
         print("{\"deleted\":0,\"failed\":0}")
         exit(0)

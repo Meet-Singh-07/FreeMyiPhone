@@ -6,6 +6,7 @@ import errno
 import hashlib
 import os
 import threading
+import time
 from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
@@ -13,7 +14,14 @@ from uuid import uuid4
 
 from locallens.db import VaultDB, vault_db_path
 from locallens.ios_device import MediaSourceProvider
-from locallens.models import CleanupResult, SourceMediaItem, TransferProgress
+from locallens.media_utils import classify_media_category
+from locallens.models import (
+    CleanupResult,
+    FolderDepth,
+    MediaCategory,
+    SourceMediaItem,
+    TransferProgress,
+)
 
 HASH_CHUNK = 1024 * 1024  # 1 MiB
 
@@ -27,12 +35,20 @@ def compute_sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
-def build_daily_media_path(archive_root: Path, item: SourceMediaItem) -> Path:
-    """Build ``<ArchiveRoot>/YYYY/YYYY-MM/YYYY-MM-DD/{Photos|Videos|LivePhotos}/<name>``."""
+def build_daily_media_path(
+    archive_root: Path,
+    item: SourceMediaItem,
+    depth: FolderDepth = FolderDepth.YEAR_MONTH_DAY,
+) -> Path:
+    """Build destination path according to chosen ``FolderDepth``."""
     dt = item.captured_at
     year = f"{dt.year:04d}"
     year_month = f"{dt.year:04d}-{dt.month:02d}"
     year_month_day = f"{dt.year:04d}-{dt.month:02d}-{dt.day:02d}"
+    if depth is FolderDepth.YEAR_MONTH:
+        return archive_root / year / year_month / item.category.value / item.name
+    if depth is FolderDepth.DAY_ONLY:
+        return archive_root / year_month_day / item.category.value / item.name
     return archive_root / year / year_month / year_month_day / item.category.value / item.name
 
 
@@ -71,6 +87,7 @@ def run_verified_offload(
     items: list[SourceMediaItem],
     archive_root: Path,
     filter_mode: str = "auto_fit",
+    folder_depth: FolderDepth = FolderDepth.YEAR_MONTH_DAY,
     progress: TransferProgress | None = None,
     on_progress: Callable[[TransferProgress], None] | None = None,
     cancel_event: threading.Event | None = None,
@@ -97,6 +114,8 @@ def run_verified_offload(
 
     staging_dir = resolved_archive / ".locallens" / "staging"
     staging_dir.mkdir(parents=True, exist_ok=True)
+    run_t0 = time.perf_counter()
+    newly_streamed_bytes = 0
 
     with VaultDB(resolved_archive) as vault:
         vault.start_session(
@@ -158,12 +177,11 @@ def run_verified_offload(
                     continue
 
                 # 4. Build daily category path lazily (zero empty directories)
-                base_dest = build_daily_media_path(resolved_archive, item)
+                base_dest = build_daily_media_path(resolved_archive, item, depth=folder_depth)
                 final_dest, is_dup, was_renamed = _resolve_collision_free_path(base_dest, digest)
                 if not is_dup:
                     final_dest.parent.mkdir(parents=True, exist_ok=True)
                     _publish_atomic_never_overwrite(tmp_file, final_dest)
-                    # Post-publish verification check
                     if not final_dest.exists() or final_dest.stat().st_size != actual_size:
                         raise OSError(f"Post-publish verification failed for {final_dest}")
                 else:
@@ -185,6 +203,14 @@ def run_verified_offload(
                 )
                 state.verified_files += 1
                 state.verified_bytes += actual_size
+                newly_streamed_bytes += actual_size
+                state.recent_files = [*state.recent_files[-9:], rel_dest]
+                elapsed = max(0.2, time.perf_counter() - run_t0)
+                mbps = (newly_streamed_bytes / (1024 * 1024)) / elapsed
+                state.speed_mbps = round(mbps, 1)
+                remaining_bytes = max(0, state.total_bytes - state.verified_bytes)
+                if mbps > 0.05:
+                    state.eta_seconds = round((remaining_bytes / (1024 * 1024)) / mbps, 1)
             except Exception as exc:
                 state.failed_files += 1
                 state.errors.append(f"{item.name}: {exc}")
@@ -309,3 +335,63 @@ def verify_vault_integrity(archive_root: Path) -> dict[str, object]:
         "missing": missing,
         "mismatched": mismatched,
     }
+
+
+def resort_existing_archive(archive_root: Path) -> dict[str, int]:
+    """Re-sort already-verified files in place into the 5 buckets (Photos/Screenshots/Downloads).
+
+    Moves files directly on the destination drive and updates ``vault.db`` without re-downloading.
+    """
+    resolved = archive_root.expanduser().resolve()
+    if not vault_db_path(resolved).exists():
+        return {"checked": 0, "moved": 0}
+
+    moved = 0
+    with VaultDB(resolved) as vault:
+        records = vault.list_all_verified_records()
+        photo_stems = {
+            Path(str(r["source_name"])).stem.upper()
+            for r in records
+            if str(r["category"]) in {MediaCategory.PHOTOS.value, MediaCategory.SCREENSHOTS.value}
+        }
+
+        for rec in records:
+            old_rel = str(rec["rel_dest_path"])
+            old_path = resolved / old_rel
+            if not old_path.exists():
+                continue
+
+            new_cat = classify_media_category(
+                str(rec["source_name"]),
+                int(rec["size_bytes"]),
+                None,
+                photo_stems,
+            )
+            if new_cat is None or new_cat.value == str(rec["category"]):
+                continue
+
+            # Replace category parent folder (e.g. Photos/IMG.PNG -> Screenshots/IMG.PNG)
+            new_path = old_path.parent.parent / new_cat.value / old_path.name
+            if new_path == old_path:
+                continue
+
+            new_path.parent.mkdir(parents=True, exist_ok=True)
+            final_dest = new_path
+            idx = 1
+            while final_dest.exists():
+                final_dest = new_path.with_name(f"{new_path.stem}_{idx}{new_path.suffix}")
+                idx += 1
+
+            old_path.rename(final_dest)
+            # Clean up old category dir if now empty
+            if old_path.parent.exists() and not any(old_path.parent.iterdir()):
+                old_path.parent.rmdir()
+
+            vault.update_verified_rel_path(
+                str(rec["item_id"]),
+                new_cat,
+                str(final_dest.relative_to(resolved)),
+            )
+            moved += 1
+
+    return {"checked": len(records), "moved": moved}

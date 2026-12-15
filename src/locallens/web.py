@@ -38,11 +38,14 @@ from locallens.models import (
     DestinationKind,
     DriveInfo,
     FilterMode,
+    FolderDepth,
+    MediaCategory,
     SourceMediaItem,
     TransferProgress,
 )
 from locallens.vault import (
     cleanup_verified_on_source,
+    resort_existing_archive,
     run_verified_offload,
     verify_vault_integrity,
 )
@@ -71,6 +74,8 @@ class PlanRequest(BaseModel):
     filter_mode: FilterMode = FilterMode.AUTO_FIT
     dest_free_bytes: int
     selected_years: list[int] = []
+    selected_days: list[str] = []
+    skip_categories: list[MediaCategory] = []
     min_video_mb: int = 50
     write_speed_mbps: float | None = None
 
@@ -81,6 +86,9 @@ class PreviewRequest(BaseModel):
     filter_mode: FilterMode = FilterMode.AUTO_FIT
     dest_free_bytes: int
     selected_years: list[int] = []
+    selected_days: list[str] = []
+    skip_categories: list[MediaCategory] = []
+    folder_depth: FolderDepth = FolderDepth.YEAR_MONTH_DAY
     min_video_mb: int = 50
     day_filter: str | None = None
     category_filter: str | None = None
@@ -95,6 +103,9 @@ class OffloadRequest(BaseModel):
     dest_free_bytes: int
     filter_mode: FilterMode = FilterMode.AUTO_FIT
     selected_years: list[int] = []
+    selected_days: list[str] = []
+    skip_categories: list[MediaCategory] = []
+    folder_depth: FolderDepth = FolderDepth.YEAR_MONTH_DAY
     min_video_mb: int = 50
     sync: bool = False
 
@@ -276,10 +287,14 @@ def create_app(*, volumes_root: Path = Path("/Volumes")) -> FastAPI:
             "total_bytes": report.total_bytes,
             "photos_count": report.photos_count,
             "photos_bytes": report.photos_bytes,
+            "screenshots_count": report.screenshots_count,
+            "screenshots_bytes": report.screenshots_bytes,
             "videos_count": report.videos_count,
             "videos_bytes": report.videos_bytes,
             "live_photos_count": report.live_photos_count,
             "live_photos_bytes": report.live_photos_bytes,
+            "downloads_count": report.downloads_count,
+            "downloads_bytes": report.downloads_bytes,
             "icloud_placeholder_suspects": report.icloud_placeholder_suspects,
             "years": [asdict(y) for y in report.years],
             "top_videos": [
@@ -305,6 +320,8 @@ def create_app(*, volumes_root: Path = Path("/Volumes")) -> FastAPI:
             mode=req.filter_mode,
             dest_free_bytes=req.dest_free_bytes,
             selected_years=set(req.selected_years),
+            selected_days=set(req.selected_days),
+            skip_categories=set(req.skip_categories),
             min_video_mb=req.min_video_mb,
             write_speed_mbps=req.write_speed_mbps,
         )
@@ -330,6 +347,8 @@ def create_app(*, volumes_root: Path = Path("/Volumes")) -> FastAPI:
             mode=req.filter_mode,
             dest_free_bytes=req.dest_free_bytes,
             selected_years=set(req.selected_years),
+            selected_days=set(req.selected_days),
+            skip_categories=set(req.skip_categories),
             min_video_mb=req.min_video_mb,
         )
 
@@ -513,6 +532,8 @@ def create_app(*, volumes_root: Path = Path("/Volumes")) -> FastAPI:
                 mode=req.filter_mode,
                 dest_free_bytes=req.dest_free_bytes,
                 selected_years=set(req.selected_years),
+                selected_days=set(req.selected_days),
+                skip_categories=set(req.skip_categories),
                 min_video_mb=req.min_video_mb,
             )
             if not plan.fits_destination:
@@ -544,6 +565,7 @@ def create_app(*, volumes_root: Path = Path("/Volumes")) -> FastAPI:
                 items=chosen_items,
                 archive_root=archive_root,
                 filter_mode=req.filter_mode.value,
+                folder_depth=req.folder_depth,
                 progress=job,
                 cancel_event=cancel_ev,
             )
@@ -564,14 +586,28 @@ def create_app(*, volumes_root: Path = Path("/Volumes")) -> FastAPI:
     @app.get("/api/offload/status")
     def api_offload_status(archive_path: str | None = None) -> dict[str, Any]:
         data = asdict(state.current_job)
+        # Never run rglob or open SQLite on a slow USB drive while actively streaming!
+        if state.current_job.running:
+            data["sample_tree"] = list(state.current_job.recent_files)
+            return data
+
         target_str = archive_path or state.current_job.dest_archive_path
         if target_str:
             target = Path(target_str).expanduser().resolve()
             if vault_db_path(target).exists():
                 with VaultDB(target) as vdb:
                     data["vault"] = vdb.get_vault_summary()
-                data["sample_tree"] = _sample_archive_tree(target)
+                data["sample_tree"] = (
+                    list(state.current_job.recent_files)
+                    if state.current_job.recent_files
+                    else _sample_archive_tree(target)
+                )
         return data
+
+    @app.post("/api/resort")
+    def api_resort(req: VaultActionRequest) -> dict[str, int]:
+        target = Path(req.archive_path).expanduser().resolve()
+        return resort_existing_archive(target)
 
     @app.post("/api/verify")
     def api_verify(req: VaultActionRequest) -> dict[str, Any]:

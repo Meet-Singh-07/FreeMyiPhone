@@ -538,10 +538,30 @@
       <div id="xrayContent" class="hidden">
         <div class="split-bar">
           <div class="split-seg" id="barPhotos" style="background:var(--accent); width:0%"></div>
+          <div class="split-seg" id="barScreenshots" style="background:var(--amber); width:0%"></div>
           <div class="split-seg" id="barVideos" style="background:var(--purple); width:0%"></div>
           <div class="split-seg" id="barLive" style="background:var(--teal); width:0%"></div>
+          <div class="split-seg" id="barDownloads" style="background:#f472b6; width:0%"></div>
         </div>
         <div class="legend" id="xrayLegend"></div>
+
+        <!-- Skip Toggles & Folder Depth -->
+        <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:0.55rem; margin-top:0.85rem;">
+          <div class="chips" style="margin-top:0;" id="skipChips">
+            <button class="cat-btn" data-skip="Screenshots">Skip Screenshots</button>
+            <button class="cat-btn" data-skip="LivePhotos">Skip Live Photo Clips</button>
+            <button class="cat-btn" data-skip="Downloads_Other">Skip Downloads/Other</button>
+          </div>
+          <div style="display:flex; align-items:center; gap:0.4rem;">
+            <span style="font-size:0.74rem; color:var(--muted);">Folders:</span>
+            <div class="seg" id="depthSeg">
+              <button data-depth="year_month_day" class="active">Y/M/D</button>
+              <button data-depth="year_month">Y/M</button>
+              <button data-depth="day_only">Day</button>
+            </div>
+          </div>
+        </div>
+
         <div class="year-pills" id="yearPills"></div>
 
         <div class="fit-box">
@@ -598,7 +618,10 @@
             <span>Direct SHA-256 Offload</span>
             <button class="info-btn" data-tip="Streams files directly to YYYY / YYYY-MM / YYYY-MM-DD / {Photos, Videos, LivePhotos}. Every file is read back from the Pen Drive and verified with SHA-256. Safe to unplug & resume.">i</button>
           </div>
-          <button class="btn btn-glass" id="verifyVaultBtn" style="padding:0.35rem 0.78rem; font-size:0.76rem;">✓ Check Drive</button>
+          <div style="display:flex; gap:0.4rem;">
+            <button class="btn btn-glass" id="resortVaultBtn" style="padding:0.35rem 0.72rem; font-size:0.75rem;" title="Move already-copied PNG screenshots & downloads into their own folders on drive">↻ Re-Sort Drive</button>
+            <button class="btn btn-glass" id="verifyVaultBtn" style="padding:0.35rem 0.78rem; font-size:0.75rem;">✓ Check Drive</button>
+          </div>
         </div>
 
         <div class="device-hero">
@@ -665,7 +688,11 @@
       overview: null,
       destKind: "pendrive",
       filterMode: "auto_fit",
+      folderDepth: "year_month_day",
       selectedYears: new Set(),
+      selectedDays: new Set(),
+      skipCategories: new Set(),
+      isRunning: false,
       xray: null,
       pollTimer: null,
       previewTab: "folders",
@@ -888,13 +915,17 @@
 
       const tot = Math.max(1, x.total_bytes);
       document.getElementById("barPhotos").style.width = ((x.photos_bytes / tot) * 100).toFixed(1) + "%";
+      document.getElementById("barScreenshots").style.width = ((x.screenshots_bytes / tot) * 100).toFixed(1) + "%";
       document.getElementById("barVideos").style.width = ((x.videos_bytes / tot) * 100).toFixed(1) + "%";
       document.getElementById("barLive").style.width = ((x.live_photos_bytes / tot) * 100).toFixed(1) + "%";
+      document.getElementById("barDownloads").style.width = ((x.downloads_bytes / tot) * 100).toFixed(1) + "%";
 
       document.getElementById("xrayLegend").innerHTML = `
         <span style="cursor:pointer" data-quick="photos_only"><i class="dot" style="background:var(--accent)"></i>Photos: <strong>${x.photos_count}</strong> (${fmtBytes(x.photos_bytes)})</span>
+        <span style="cursor:pointer" data-quick="screenshots_only"><i class="dot" style="background:var(--amber)"></i>Screenshots: <strong>${x.screenshots_count}</strong> (${fmtBytes(x.screenshots_bytes)})</span>
         <span style="cursor:pointer" data-quick="videos_only"><i class="dot" style="background:var(--purple)"></i>Videos: <strong>${x.videos_count}</strong> (${fmtBytes(x.videos_bytes)})</span>
         <span><i class="dot" style="background:var(--teal)"></i>Live Photos: <strong>${x.live_photos_count}</strong> (${fmtBytes(x.live_photos_bytes)})</span>
+        <span style="cursor:pointer" data-quick="downloads_only"><i class="dot" style="background:#f472b6"></i>Downloads/Other: <strong>${x.downloads_count}</strong> (${fmtBytes(x.downloads_bytes)})</span>
       `;
       document.querySelectorAll("#xrayLegend [data-quick]").forEach((el) => {
         el.addEventListener("click", () => {
@@ -954,6 +985,8 @@
           filter_mode: state.filterMode,
           dest_free_bytes: destFree,
           selected_years: Array.from(state.selectedYears),
+          selected_days: Array.from(state.selectedDays),
+          skip_categories: Array.from(state.skipCategories),
           write_speed_mbps: d ? d.write_speed_mbps : null,
         }),
       });
@@ -983,7 +1016,8 @@
         (etaMin ? ` • Est. ${etaMin}` : "");
       badge.textContent = plan.fits_destination ? "Fits Drive ✓" : "Exceeds Drive — Use Auto-Fit";
       badge.className = "chip " + (plan.fits_destination ? "good" : "bad");
-      document.getElementById("startOffloadBtn").disabled = !plan.fits_destination || plan.selected_count === 0;
+      document.getElementById("startOffloadBtn").disabled =
+        state.isRunning || !plan.fits_destination || plan.selected_count === 0;
       await loadPreview(true);
     }
 
@@ -999,6 +1033,9 @@
           filter_mode: state.filterMode,
           dest_free_bytes: destFree,
           selected_years: Array.from(state.selectedYears),
+          selected_days: Array.from(state.selectedDays),
+          skip_categories: Array.from(state.skipCategories),
+          folder_depth: state.folderDepth,
           day_filter: state.previewDay,
           category_filter: state.previewCat,
           offset: state.previewOffset,
@@ -1047,11 +1084,14 @@
                 <div style="margin-top:0.35rem; padding-left:0.45rem;">
                   ${mo.days.map((dy) => `
                     <div class="day-row">
-                      <span>📅 <strong>${dy.day}</strong> <span style="color:var(--muted);">(${fmtBytes(dy.bytes)})</span></span>
+                      <label style="display:flex; align-items:center; gap:0.45rem; cursor:pointer;">
+                        <input type="checkbox" class="day-chk" data-day="${dy.day}" ${state.filterMode !== "days" || state.selectedDays.has(dy.day) ? "checked" : ""} />
+                        <span>📅 <strong>${dy.day}</strong> <span style="color:var(--muted);">(${fmtBytes(dy.bytes)})</span></span>
+                      </label>
                       <div style="display:flex; gap:0.35rem; flex-wrap:wrap;">
                         ${dy.categories.map((c) => `
                           <button class="cat-btn" data-day="${dy.day}" data-cat="${c.name}">
-                            ${c.name === "Photos" ? "📷" : c.name === "Videos" ? "🎬" : "✨"} ${c.name} (${c.count})
+                            ${c.name === "Photos" ? "📷" : c.name === "Screenshots" ? "📱" : c.name === "Videos" ? "🎬" : c.name === "LivePhotos" ? "✨" : "📥"} ${c.name} (${c.count})
                           </button>
                         `).join("")}
                       </div>
@@ -1070,6 +1110,16 @@
           state.previewCat = btn.dataset.cat;
           switchPreviewTab("photos");
           loadPreview(true);
+        });
+      });
+
+      box.querySelectorAll(".day-chk").forEach((chk) => {
+        chk.addEventListener("change", () => {
+          const allChecked = Array.from(box.querySelectorAll(".day-chk:checked")).map((c) => c.dataset.day);
+          state.selectedDays = new Set(allChecked);
+          state.filterMode = "days";
+          document.querySelectorAll("#filterSeg button").forEach((b) => b.classList.remove("active"));
+          updatePlan();
         });
       });
     }
@@ -1138,14 +1188,18 @@
           dest_free_bytes: d.free_bytes,
           filter_mode: state.filterMode,
           selected_years: Array.from(state.selectedYears),
+          selected_days: Array.from(state.selectedDays),
+          skip_categories: Array.from(state.skipCategories),
+          folder_depth: state.folderDepth,
         }),
       });
       if (!res.ok) {
         alert((await res.json()).detail || "Failed to start offload");
         return;
       }
+      state.isRunning = true;
       if (state.pollTimer) clearInterval(state.pollTimer);
-      state.pollTimer = setInterval(refreshVaultStatus, 350);
+      state.pollTimer = setInterval(refreshVaultStatus, 1000);
       refreshVaultStatus();
     });
 
@@ -1154,23 +1208,32 @@
       const q = d ? "?archive_path=" + encodeURIComponent(d.archive_path) : "";
       const res = await fetch("/api/offload/status" + q);
       const st = await res.json();
+      state.isRunning = Boolean(st.running);
 
       if (st.total_files > 0) {
-        const rawPct = (st.verified_files / st.total_files) * 100;
-        const pctLabel = rawPct > 0 && rawPct < 1 ? rawPct.toFixed(1) + "%" : Math.round(rawPct) + "%";
+        const bytePct = st.total_bytes > 0 ? (st.verified_bytes / st.total_bytes) * 100 : 0;
+        const pctLabel = bytePct > 0 && bytePct < 1 ? bytePct.toFixed(1) + "%" : Math.round(bytePct) + "%";
         document.getElementById("transferPct").textContent = pctLabel;
-        setRing(document.getElementById("transferRing"), rawPct, "var(--green)");
+        setRing(document.getElementById("transferRing"), bytePct, "var(--green)");
         const errNote = st.failed_files > 0 ? ` • ${st.failed_files} skipped/err` : "";
+        const speedNote = st.speed_mbps ? ` • ${st.speed_mbps} MB/s` : "";
+        const etaNote = st.eta_seconds && st.running
+          ? (st.eta_seconds >= 60 ? ` • ~${Math.ceil(st.eta_seconds / 60)}m left` : ` • ~${Math.ceil(st.eta_seconds)}s left`)
+          : "";
         document.getElementById("transferStatus").textContent = st.running
           ? `Verifying ${st.verified_files.toLocaleString()} / ${st.total_files.toLocaleString()}`
           : st.phase === "stopped"
             ? `Paused (${st.verified_files.toLocaleString()} verified — Resume anytime)`
             : `100% SHA-256 Verified (${st.verified_files.toLocaleString()} files)`;
         document.getElementById("transferFile").textContent = st.running
-          ? `${st.current_file} • ${fmtBytes(st.verified_bytes)} / ${fmtBytes(st.total_bytes)}${errNote}`
+          ? `${st.current_file} • ${fmtBytes(st.verified_bytes)} / ${fmtBytes(st.total_bytes)}${speedNote}${etaNote}${errNote}`
           : `${fmtBytes(st.verified_bytes)} verified${errNote} • ${d ? d.archive_path : st.dest_archive_path}`;
       }
       document.getElementById("stopOffloadBtn").classList.toggle("hidden", !st.running);
+      document.getElementById("startOffloadBtn").disabled = st.running || document.getElementById("startOffloadBtn").disabled;
+      if (st.running) {
+        document.getElementById("startOffloadBtn").disabled = true;
+      }
 
       if (!st.running && state.pollTimer) {
         clearInterval(state.pollTimer);
@@ -1238,6 +1301,45 @@
         return;
       }
       document.getElementById("cleanupSub").textContent = data.message;
+      await refreshVaultStatus();
+    });
+
+    document.querySelectorAll("#skipChips button").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const cat = btn.dataset.skip;
+        if (state.skipCategories.has(cat)) {
+          state.skipCategories.delete(cat);
+          btn.style.background = "";
+          btn.style.color = "";
+        } else {
+          state.skipCategories.add(cat);
+          btn.style.background = "var(--accent)";
+          btn.style.color = "#fff";
+        }
+        if (state.xray) updatePlan();
+      });
+    });
+
+    document.querySelectorAll("#depthSeg button").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.folderDepth = btn.dataset.depth;
+        document.querySelectorAll("#depthSeg button").forEach((b) => b.classList.toggle("active", b === btn));
+        if (state.xray) loadPreview(true);
+      });
+    });
+
+    document.getElementById("resortVaultBtn").addEventListener("click", async () => {
+      const d = currentDest();
+      if (!d) return;
+      const btn = document.getElementById("resortVaultBtn");
+      btn.textContent = "Re-sorting…";
+      const res = await fetch("/api/resort", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ archive_path: d.archive_path }),
+      });
+      const data = await res.json();
+      btn.textContent = `✓ Moved ${data.moved}`;
       await refreshVaultStatus();
     });
 

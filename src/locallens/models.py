@@ -12,8 +12,18 @@ class MediaCategory(StrEnum):
     """Exact daily subfolder names inside LocalLens_Archive."""
 
     PHOTOS = "Photos"
+    SCREENSHOTS = "Screenshots"
     VIDEOS = "Videos"
     LIVE_PHOTOS = "LivePhotos"
+    DOWNLOADS_OTHER = "Downloads_Other"
+
+
+class FolderDepth(StrEnum):
+    """Selectable destination folder depth."""
+
+    YEAR_MONTH_DAY = "year_month_day"
+    YEAR_MONTH = "year_month"
+    DAY_ONLY = "day_only"
 
 
 class SourceKind(StrEnum):
@@ -37,8 +47,11 @@ class FilterMode(StrEnum):
     EVERYTHING = "everything"
     BIG_VIDEOS = "big_videos"
     PHOTOS_ONLY = "photos_only"
+    SCREENSHOTS_ONLY = "screenshots_only"
     VIDEOS_ONLY = "videos_only"
+    DOWNLOADS_ONLY = "downloads_only"
     YEARS = "years"
+    DAYS = "days"
 
 
 @dataclass(frozen=True, slots=True)
@@ -106,8 +119,10 @@ class YearBucket:
     count: int
     total_bytes: int
     photos_count: int
+    screenshots_count: int
     videos_count: int
     live_photos_count: int
+    downloads_count: int
 
 
 @dataclass(frozen=True, slots=True)
@@ -120,10 +135,14 @@ class XRayReport:
     total_bytes: int
     photos_count: int
     photos_bytes: int
+    screenshots_count: int
+    screenshots_bytes: int
     videos_count: int
     videos_bytes: int
     live_photos_count: int
     live_photos_bytes: int
+    downloads_count: int
+    downloads_bytes: int
     years: tuple[YearBucket, ...]
     top_videos: tuple[SourceMediaItem, ...]
     icloud_placeholder_suspects: int = 0
@@ -159,6 +178,9 @@ class TransferProgress:
     total_bytes: int = 0
     verified_bytes: int = 0
     current_file: str = ""
+    speed_mbps: float | None = None
+    eta_seconds: float | None = None
+    recent_files: list[str] = field(default_factory=list)
     started_at: str = ""
     finished_at: str | None = None
     errors: list[str] = field(default_factory=list)
