@@ -444,7 +444,9 @@ class LocalFolderProvider:
             p.stem.upper() for p in discovered_paths if base_media_kind(p.name) == "photo"
         }
 
-        items: list[SourceMediaItem] = []
+        raw_built: list[SourceMediaItem] = []
+        photo_dates_by_stem: dict[str, datetime] = {}
+
         for fp in discovered_paths:
             size_b = fp.stat().st_size
             category = classify_media_category(fp.name, size_b, None, photo_stems)
@@ -478,8 +480,11 @@ class LocalFolderProvider:
                     captured_at = datetime.fromtimestamp(ts, tz=UTC)
                     date_source = "filesystem"
 
+            if category is MediaCategory.PHOTOS:
+                photo_dates_by_stem[fp.stem.upper()] = captured_at
+
             rel_id = str(fp.relative_to(self.root_dir))
-            items.append(
+            raw_built.append(
                 SourceMediaItem(
                     item_id=rel_id,
                     name=fp.name,
@@ -492,6 +497,31 @@ class LocalFolderProvider:
                     local_path=fp,
                 )
             )
+
+        # Keep Live Photo .MOV companions paired on the exact same capture day as their photo
+        items: list[SourceMediaItem] = []
+        for item in raw_built:
+            stem_key = Path(item.name).stem.upper()
+            if (
+                item.category is MediaCategory.LIVE_PHOTOS
+                and item.date_source == "filesystem"
+                and stem_key in photo_dates_by_stem
+            ):
+                items.append(
+                    SourceMediaItem(
+                        item_id=item.item_id,
+                        name=item.name,
+                        size_bytes=item.size_bytes,
+                        captured_at=photo_dates_by_stem[stem_key],
+                        date_source="paired_live_photo",
+                        category=item.category,
+                        width=item.width,
+                        height=item.height,
+                        local_path=item.local_path,
+                    )
+                )
+            else:
+                items.append(item)
         return items
 
     def fetch_to_temp(self, item: SourceMediaItem, temp_dest: Path) -> None:
