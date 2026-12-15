@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import os
 import plistlib
@@ -196,6 +197,139 @@ def _build_speed_diagnosis(
     return choked, status, tuple(tips)
 
 
+def _probe_pymobiledevice3() -> dict[str, Any]:
+    """Query live iPhone name, iOS version, real disk capacity, and battery via usbmuxd."""
+
+    async def _run() -> dict[str, Any]:
+        from pymobiledevice3.lockdown import create_using_usbmux
+
+        ld: Any = await create_using_usbmux(autopair=True, pair_timeout=2.5)
+        try:
+            name = await ld.get_value(key="DeviceName")
+            product_type = await ld.get_value(key="ProductType")
+            ios_ver = await ld.get_value(key="ProductVersion")
+            serial = await ld.get_value(key="UniqueDeviceID")
+            disk = await ld.get_value(domain="com.apple.disk_usage")
+            batt = await ld.get_value(domain="com.apple.mobile.battery")
+        finally:
+            await ld.close()
+
+        disk_dict = disk if isinstance(disk, dict) else {}
+        batt_dict = batt if isinstance(batt, dict) else {}
+
+        total_bytes = disk_dict.get("TotalDataCapacity") or disk_dict.get("TotalDiskCapacity")
+        free_bytes = disk_dict.get("AmountDataAvailable") or disk_dict.get("TotalDataAvailable")
+        batt_level = batt_dict.get("BatteryCurrentCapacity")
+
+        return {
+            "paired": True,
+            "name": str(name) if name else None,
+            "model": f"{product_type} • iOS {ios_ver}" if product_type and ios_ver else None,
+            "serial": str(serial) if serial else None,
+            "total_bytes": int(total_bytes) if isinstance(total_bytes, int) else None,
+            "free_bytes": int(free_bytes) if isinstance(free_bytes, int) else None,
+            "battery_level": int(batt_level) if isinstance(batt_level, int) else None,
+        }
+
+    try:
+        return asyncio.run(_run())
+    except Exception as exc:
+        return {"paired": False, "error": f"{type(exc).__name__}: {exc}"}
+
+
+def _list_dcim_via_afc() -> list[SourceMediaItem]:
+    """Fallback: list /DCIM photos & videos directly over Apple usbmuxd AFC."""
+
+    async def _run() -> list[tuple[str, str, int, datetime]]:
+        from pymobiledevice3.lockdown import create_using_usbmux
+        from pymobiledevice3.services.afc import AfcService
+
+        ld: Any = await create_using_usbmux(autopair=True, pair_timeout=3.0)
+        afc = AfcService(ld)
+        found: list[tuple[str, str, int, datetime]] = []
+        try:
+            await afc.connect()
+            if not await afc.exists("/DCIM"):
+                return []
+            subfolders = await afc.listdir("/DCIM")
+            for sub in sorted(subfolders):
+                if sub.startswith("."):
+                    continue
+                sub_path = f"/DCIM/{sub}"
+                if not await afc.isdir(sub_path):
+                    continue
+                for fname in sorted(await afc.listdir(sub_path)):
+                    if fname.startswith(".") or is_ignored_filename(fname):
+                        continue
+                    if base_media_kind(fname) is None:
+                        continue
+                    full_afc = f"{sub_path}/{fname}"
+                    st = await afc.stat(full_afc)
+                    size_b = int(st.get("st_size", 0))
+                    mtime_raw = st.get("st_mtime")
+                    if isinstance(mtime_raw, datetime):
+                        dt = (
+                            mtime_raw.replace(tzinfo=UTC)
+                            if mtime_raw.tzinfo is None
+                            else mtime_raw.astimezone(UTC)
+                        )
+                    else:
+                        dt = datetime.now(tz=UTC)
+                    found.append((full_afc, fname, size_b, dt))
+        finally:
+            await afc.close()
+            await ld.close()
+        return found
+
+    try:
+        raw_rows = asyncio.run(_run())
+    except Exception:
+        return []
+
+    photo_stems = {
+        Path(fname).stem.upper() for _, fname, _, _ in raw_rows if base_media_kind(fname) == "photo"
+    }
+    items: list[SourceMediaItem] = []
+    for afc_path, fname, size_b, dt in raw_rows:
+        cat = classify_media_category(fname, size_b, None, photo_stems)
+        if cat is None:
+            continue
+        fn_dt = parse_filename_date(fname)
+        captured = fn_dt if fn_dt is not None else dt
+        items.append(
+            SourceMediaItem(
+                item_id=f"afc:{afc_path}",
+                name=fname,
+                size_bytes=size_b,
+                captured_at=captured,
+                date_source="filename" if fn_dt is not None else "iphone_afc",
+                category=cat,
+            )
+        )
+    return items
+
+
+def _pull_afc_file(afc_path: str, temp_dest: Path) -> None:
+    """Stream a single file from iPhone /DCIM via AFC directly into ``temp_dest``."""
+
+    async def _run() -> None:
+        from pymobiledevice3.lockdown import create_using_usbmux
+        from pymobiledevice3.services.afc import AfcService
+
+        ld: Any = await create_using_usbmux(autopair=True, pair_timeout=3.0)
+        afc = AfcService(ld)
+        try:
+            await afc.connect()
+            data: bytes = await afc.get_file_contents(afc_path)
+            temp_dest.parent.mkdir(parents=True, exist_ok=True)
+            temp_dest.write_bytes(data)
+        finally:
+            await afc.close()
+            await ld.close()
+
+    asyncio.run(_run())
+
+
 def probe_iphone_health(
     *,
     assumed_capacity_gb: int = 256,
@@ -234,7 +368,7 @@ def probe_iphone_health(
         )
 
     mux_devices = check_usbmuxd_devices()
-    status_json = _run_bridge_json(["status"], timeout=5.0) or {}
+    status_json = _run_bridge_json(["status"], timeout=3.5) or {}
     bridge_connected = bool(status_json.get("connected"))
     usb_present = bridge_connected or len(mux_devices) > 0
 
@@ -262,31 +396,49 @@ def probe_iphone_health(
             macbook_free_bytes=mac_free,
         )
 
-    locked = bool(status_json.get("lockedOrUntrusted")) or not bridge_connected
-    name = str(status_json.get("name") or "USB iPhone")
-    kind = str(status_json.get("productKind") or "iPhone")
-    serial = status_json.get("serialNumber") or (
-        mux_devices[0].get("SerialNumber") if mux_devices else None
+    pmd = _probe_pymobiledevice3() if mux_devices else {"paired": False}
+    pmd_paired = bool(pmd.get("paired"))
+    is_connected = bridge_connected or pmd_paired
+    locked = (bool(status_json.get("lockedOrUntrusted")) and not pmd_paired) or not is_connected
+
+    name = str(pmd.get("name") or status_json.get("name") or "USB iPhone")
+    kind = str(
+        pmd.get("model")
+        or f"{status_json.get('productKind') or 'iPhone'} • {assumed_capacity_gb} GB"
     )
-    batt = status_json.get("batteryLevel")
-    battery_level = int(batt) if isinstance(batt, int) else None
+    serial = (
+        pmd.get("serial")
+        or status_json.get("serialNumber")
+        or (mux_devices[0].get("SerialNumber") if mux_devices else None)
+    )
+    batt_val = pmd.get("battery_level")
+    if batt_val is None:
+        batt_val = status_json.get("batteryLevel")
+    battery_level = int(batt_val) if isinstance(batt_val, int) else None
     icloud_on = bool(status_json.get("iCloudPhotosEnabled"))
 
-    total_b = assumed_capacity_gb * (1024**3)
-    real_used_b: int | None = simulated_used_bytes
-    real_free_b: int | None = (
-        (total_b - real_used_b) if (real_used_b is not None and real_used_b <= total_b) else None
+    pmd_total = pmd.get("total_bytes")
+    pmd_free = pmd.get("free_bytes")
+    total_b = int(pmd_total) if isinstance(pmd_total, int) else assumed_capacity_gb * (1024**3)
+    real_free_b: int | None = int(pmd_free) if isinstance(pmd_free, int) else None
+    if real_free_b is None and simulated_used_bytes is not None and simulated_used_bytes <= total_b:
+        real_free_b = total_b - simulated_used_bytes
+    real_used_b: int | None = (
+        (total_b - real_free_b) if real_free_b is not None else simulated_used_bytes
     )
     real_free_pct: float | None = (
-        round((real_free_b / total_b) * 100, 1) if real_free_b is not None else None
+        round((real_free_b / total_b) * 100, 1) if real_free_b is not None and total_b > 0 else None
     )
     choked, status, tips = _build_speed_diagnosis(True, locked, real_free_pct, None)
+    pmd_err = pmd.get("error")
+    if locked and isinstance(pmd_err, str) and "UserDeniedPairingError" in pmd_err:
+        status = "Tap 'Trust This Computer' on your iPhone (unplug & replug USB)"
 
     return IPhoneHealth(
-        connected=bridge_connected,
+        connected=is_connected,
         usb_mux_detected=len(mux_devices) > 0,
         name=name,
-        model=f"{kind} • {assumed_capacity_gb} GB",
+        model=kind,
         serial=str(serial) if serial else None,
         locked_or_untrusted=locked,
         icloud_photos_enabled=icloud_on,
@@ -314,9 +466,9 @@ class USBIPhoneProvider:
         self.label = label
 
     def list_media(self) -> list[SourceMediaItem]:
-        raw_items = _run_bridge_json(["list"], timeout=30.0)
-        if not isinstance(raw_items, list):
-            return []
+        raw_items = _run_bridge_json(["list"], timeout=12.0)
+        if not isinstance(raw_items, list) or len(raw_items) == 0:
+            return _list_dcim_via_afc()
 
         photo_stems: set[str] = {
             Path(str(entry.get("name", ""))).stem.upper()
@@ -365,6 +517,9 @@ class USBIPhoneProvider:
         return items
 
     def fetch_to_temp(self, item: SourceMediaItem, temp_dest: Path) -> None:
+        if item.item_id.startswith("afc:"):
+            _pull_afc_file(item.item_id[4:], temp_dest)
+            return
         binary = ensure_swift_bridge_compiled()
         if binary is None:
             raise RuntimeError("Apple ImageCaptureCore Swift bridge is unavailable")
