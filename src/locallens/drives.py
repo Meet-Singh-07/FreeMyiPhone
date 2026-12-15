@@ -105,8 +105,6 @@ def list_external_drives(volumes_root: Path = Path("/Volumes")) -> list[DriveInf
             # Skip symlink/firmlink to internal root volume on real /Volumes
             if volumes_root == Path("/Volumes") and st.st_dev == root_dev:
                 continue
-            if not os.access(entry, os.W_OK):
-                continue
             usage = shutil.disk_usage(entry)
         except OSError:
             continue
