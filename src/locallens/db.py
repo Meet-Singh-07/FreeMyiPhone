@@ -200,6 +200,16 @@ class VaultDB:
         )
         self._conn.commit()
 
+    def update_verified_rel_path(
+        self, item_id: str, new_category: MediaCategory, new_rel: str
+    ) -> None:
+        """Update category and relative path after an in-place archive re-sort."""
+        self._conn.execute(
+            "UPDATE verified_files SET category = ?, rel_dest_path = ? WHERE item_id = ?",
+            (new_category.value, new_rel, item_id),
+        )
+        self._conn.commit()
+
     def list_all_verified_records(self) -> list[dict[str, Any]]:
         """Return all verified records for full SHA-256 disk integrity audits."""
         rows = self._conn.execute(

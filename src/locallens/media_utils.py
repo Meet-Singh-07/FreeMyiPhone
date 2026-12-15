@@ -86,22 +86,46 @@ def base_media_kind(filename: str) -> str | None:
     return None
 
 
+DOWNLOAD_PHOTO_EXTENSIONS: frozenset[str] = frozenset({".webp", ".gif", ".bmp"})
+DOWNLOAD_VIDEO_EXTENSIONS: frozenset[str] = frozenset(
+    {".mp4", ".m4v", ".avi", ".mkv", ".3gp", ".webm"}
+)
+
+
 def classify_media_category(
     filename: str,
     size_bytes: int,
     duration_seconds: float | None,
     photo_stems_upper: set[str],
+    *,
+    has_camera_exif: bool | None = None,
 ) -> MediaCategory | None:
-    """Classify a file into ``Photos``, ``Videos``, or ``LivePhotos`` (or None if non-media)."""
+    """Classify a file into Photos, Screenshots, Videos, LivePhotos, or Downloads_Other."""
     kind = base_media_kind(filename)
     if kind is None:
         return None
-    if kind == "photo":
-        return MediaCategory.PHOTOS
 
     path_obj = Path(filename)
+    ext = path_obj.suffix.lower()
     stem_upper = path_obj.stem.upper()
-    is_mov = path_obj.suffix.lower() == ".mov"
+
+    if kind == "photo":
+        # iPhone screenshots are saved as .PNG (or explicitly named Screenshot)
+        if ext == ".png" or "SCREENSHOT" in stem_upper:
+            return MediaCategory.SCREENSHOTS
+        # Web/WhatsApp/meme formats or non-EXIF downloaded JPEGs
+        if (
+            ext in DOWNLOAD_PHOTO_EXTENSIONS
+            or "-WA" in stem_upper
+            or stem_upper.startswith("WHATSAPP")
+        ):
+            return MediaCategory.DOWNLOADS_OTHER
+        if has_camera_exif is False and ext in {".jpg", ".jpeg"}:
+            return MediaCategory.DOWNLOADS_OTHER
+        return MediaCategory.PHOTOS
+
+    # Video classification: check Live Photo companion first
+    is_mov = ext == ".mov"
     has_paired_photo = stem_upper in photo_stems_upper
     short_duration = (
         duration_seconds is not None and 0 < duration_seconds <= LIVE_PHOTO_MAX_DURATION_SEC
@@ -110,6 +134,8 @@ def classify_media_category(
 
     if is_mov and has_paired_photo and (short_duration or small_clip):
         return MediaCategory.LIVE_PHOTOS
+    if ext in DOWNLOAD_VIDEO_EXTENSIONS or "-WA" in stem_upper:
+        return MediaCategory.DOWNLOADS_OTHER
     return MediaCategory.VIDEOS
 
 

@@ -11,6 +11,7 @@ import shutil
 import socket
 import struct
 import subprocess
+import threading
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Protocol
@@ -314,41 +315,47 @@ AFC_STREAM_CHUNK_BYTES = 4 * 1024 * 1024  # 4 MiB streaming chunks (low RAM for 
 
 
 class _PersistentAfcClient:
-    """Keeps one USB lockdown + AFC session alive across thousands of files."""
+    """Thread-local USB lockdown + AFC client so worker threads never collide on event loops."""
 
     def __init__(self) -> None:
-        self._loop: asyncio.AbstractEventLoop | None = None
-        self._ld: Any = None
-        self._afc: Any = None
+        self._tls = threading.local()
 
     def _ensure_loop(self) -> asyncio.AbstractEventLoop:
-        if self._loop is None or self._loop.is_closed():
-            self._loop = asyncio.new_event_loop()
-        return self._loop
+        loop: asyncio.AbstractEventLoop | None = getattr(self._tls, "loop", None)
+        if loop is None or loop.is_closed():
+            loop = asyncio.new_event_loop()
+            self._tls.loop = loop
+        return loop
 
-    async def _connect(self) -> None:
+    async def _connect(self) -> Any:
         from pymobiledevice3.lockdown import create_using_usbmux
         from pymobiledevice3.services.afc import AfcService
 
-        if self._afc is not None and self._ld is not None:
-            return
-        self._ld = await create_using_usbmux(autopair=True, pair_timeout=4.0)
-        self._afc = AfcService(self._ld)
-        await self._afc.connect()
+        afc = getattr(self._tls, "afc", None)
+        ld = getattr(self._tls, "ld", None)
+        if afc is not None and ld is not None:
+            return afc
+        ld = await create_using_usbmux(autopair=True, pair_timeout=5.0)
+        afc = AfcService(ld)
+        await afc.connect()
+        self._tls.ld = ld
+        self._tls.afc = afc
+        return afc
 
     async def _reset(self) -> None:
-        if self._afc is not None:
+        afc = getattr(self._tls, "afc", None)
+        if afc is not None:
             with contextlib.suppress(Exception):
-                await self._afc.close()
-            self._afc = None
-        if self._ld is not None:
+                await afc.close()
+            self._tls.afc = None
+        ld = getattr(self._tls, "ld", None)
+        if ld is not None:
             with contextlib.suppress(Exception):
-                await self._ld.close()
-            self._ld = None
+                await ld.close()
+            self._tls.ld = None
 
     async def _stream_once(self, afc_path: str, temp_dest: Path) -> None:
-        await self._connect()
-        afc = self._afc
+        afc = await self._connect()
         resolved = await afc.resolve_path(afc_path)
         info = await afc.stat(resolved)
         remaining = int(info["st_size"])
@@ -369,12 +376,13 @@ class _PersistentAfcClient:
             await afc.fclose(handle)
 
     def pull_streaming(self, afc_path: str, temp_dest: Path) -> None:
-        """Stream ``afc_path`` in 4 MiB chunks straight to ``temp_dest`` with 1 retry."""
+        """Stream ``afc_path`` in 4 MiB chunks straight to ``temp_dest`` with 1 clean retry."""
         loop = self._ensure_loop()
         try:
             loop.run_until_complete(self._stream_once(afc_path, temp_dest))
         except Exception:
-            loop.run_until_complete(self._reset())
+            with contextlib.suppress(Exception):
+                loop.run_until_complete(self._reset())
             loop.run_until_complete(self._stream_once(afc_path, temp_dest))
 
 
@@ -600,9 +608,11 @@ class USBIPhoneProvider:
 
         total_deleted = 0
         total_failed = 0
+        # Normalize AFC item IDs ("afc:/DCIM/100APPLE/IMG_0565.JPG") -> bare filename for bridge
+        normalized: list[str] = [Path(i[4:]).name if i.startswith("afc:") else i for i in item_ids]
         # Batch in chunks of 100 to avoid long CLI arg vectors
-        for idx in range(0, len(item_ids), 100):
-            batch = item_ids[idx : idx + 100]
+        for idx in range(0, len(normalized), 100):
+            batch = normalized[idx : idx + 100]
             proc = subprocess.run(
                 [str(binary), "delete", *batch],
                 capture_output=True,
