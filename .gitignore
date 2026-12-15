@@ -1,0 +1,50 @@
+# Python & build artifacts
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+*.egg-info/
+build/
+dist/
+wheels/
+
+# Virtual environments
+.venv/
+venv/
+
+# Compiled Swift bridge binary (rebuilt automatically on demand)
+src/locallens/bridge/locallens-ios-bridge
+
+# Secrets & env
+.env
+.env.*
+
+# Test & linter caches
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# LocalLens runtime vaults & databases
+.locallens/
+*.db
+*.sqlite
+*.sqlite3
+
+# Real personal media guard
+*.raw
+*.cr2
+*.nef
+*.arw
+*.dng
+*.mp4
+*.avi
+*.mkv
+
+# OS & editor files
+.DS_Store
+._*
+Thumbs.db
+.vscode/
+.idea/
