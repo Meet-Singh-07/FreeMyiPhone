@@ -125,7 +125,7 @@ def test_apple_glass_web_api_and_cli_end_to_end(tmp_path: Path) -> None:
 
     home = client.get("/")
     assert home.status_code == 200
-    assert "LocalLens" in home.text
+    assert "FreeMyiPhone" in home.text
     assert 'data-mode="auto"' in home.text
     assert "https://" not in home.text  # 100% offline, zero external CDNs
 

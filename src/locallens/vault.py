@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import contextlib
 import errno
 import hashlib
 import os
+import subprocess
 import threading
 import time
 from collections.abc import Callable
@@ -117,50 +119,110 @@ def run_verified_offload(
     run_t0 = time.perf_counter()
     newly_streamed_bytes = 0
 
-    with VaultDB(resolved_archive) as vault:
-        vault.start_session(
-            session_id=session_id,
-            source_label=provider.label,
-            filter_mode=filter_mode,
-            total_files=len(items),
-        )
+    # Keep MacBook awake automatically during long USB transfers via macOS caffeinate
+    caffeinate_proc: subprocess.Popen[bytes] | None = None
+    if Path("/usr/bin/caffeinate").exists():
+        with contextlib.suppress(OSError):
+            caffeinate_proc = subprocess.Popen(
+                ["/usr/bin/caffeinate", "-i", "-w", str(os.getpid())],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
 
-        for item in items:
-            if cancel_event is not None and cancel_event.is_set():
-                state.phase = "stopped"
-                break
-            state.current_file = item.name
-            if on_progress is not None:
-                on_progress(state)
+    try:
+        with VaultDB(resolved_archive) as vault:
+            vault.start_session(
+                session_id=session_id,
+                source_label=provider.label,
+                filter_mode=filter_mode,
+                total_files=len(items),
+            )
 
-            # 1. Cable-bump resume / incremental sync check
-            if vault.is_already_verified_on_disk(item.item_id, item.size_bytes):
-                state.skipped_already_verified += 1
-                state.verified_files += 1
-                state.verified_bytes += item.size_bytes
-                continue
+            for item in items:
+                if cancel_event is not None and cancel_event.is_set():
+                    state.phase = "stopped"
+                    break
+                state.current_file = item.name
+                if on_progress is not None:
+                    on_progress(state)
 
-            tmp_file = staging_dir / f".part.{uuid4().hex}_{item.name}"
-            try:
-                # 2. Stream directly from iPhone USB (or local source) onto destination drive
-                provider.fetch_to_temp(item, tmp_file)
-                if not tmp_file.exists():
-                    raise OSError("Temporary downloaded file missing on destination drive")
+                # 1. Cable-bump resume / incremental sync check
+                if vault.is_already_verified_on_disk(item.item_id, item.size_bytes):
+                    state.skipped_already_verified += 1
+                    state.verified_files += 1
+                    state.verified_bytes += item.size_bytes
+                    continue
 
-                actual_size = tmp_file.stat().st_size
-                if item.size_bytes > 0 and actual_size != item.size_bytes:
-                    raise OSError(
-                        f"Byte size mismatch for {item.name}: expected {item.size_bytes}, "
-                        f"got {actual_size}"
+                tmp_file = staging_dir / f".part.{uuid4().hex}_{item.name}"
+                bytes_before_file = state.verified_bytes
+                streamed_for_file = 0
+
+                def _on_chunk(chunk_len: int, base_bytes: int = bytes_before_file) -> None:
+                    nonlocal newly_streamed_bytes, streamed_for_file
+                    streamed_for_file += chunk_len
+                    newly_streamed_bytes += chunk_len
+                    state.verified_bytes = base_bytes + streamed_for_file
+                    elapsed = max(0.2, time.perf_counter() - run_t0)
+                    mbps = (newly_streamed_bytes / (1024 * 1024)) / elapsed
+                    state.speed_mbps = round(mbps, 1)
+                    remaining_bytes = max(0, state.total_bytes - state.verified_bytes)
+                    if mbps > 0.05:
+                        state.eta_seconds = round((remaining_bytes / (1024 * 1024)) / mbps, 1)
+
+                try:
+                    # 2. Stream directly onto destination drive with single-pass SHA-256
+                    stream_digest = provider.fetch_to_temp(item, tmp_file, on_chunk=_on_chunk)
+                    if not tmp_file.exists():
+                        raise OSError("Temporary downloaded file missing on destination drive")
+
+                    actual_size = tmp_file.stat().st_size
+                    if item.size_bytes > 0 and actual_size != item.size_bytes:
+                        raise OSError(
+                            f"Byte size mismatch for {item.name}: expected {item.size_bytes}, "
+                            f"got {actual_size}"
+                        )
+
+                    # 3. Use single-pass SHA-256 (avoids 2x USB read-back on large 4K videos!)
+                    digest = (
+                        stream_digest if stream_digest is not None else compute_sha256(tmp_file)
                     )
 
-                # 3. Back-read from destination drive to compute cryptographic SHA-256
-                digest = compute_sha256(tmp_file)
+                    # Check if identical content already lives in this vault
+                    existing_rel = vault.find_existing_by_sha256(digest)
+                    if existing_rel is not None:
+                        tmp_file.unlink(missing_ok=True)
+                        vault.record_verified_file(
+                            item_id=item.item_id,
+                            session_id=session_id,
+                            source_name=item.name,
+                            category=item.category,
+                            captured_at=item.captured_at.isoformat(),
+                            size_bytes=actual_size,
+                            sha256=digest,
+                            rel_dest_path=existing_rel,
+                        )
+                        state.skipped_already_verified += 1
+                        state.verified_files += 1
+                        state.verified_bytes = bytes_before_file + actual_size
+                        continue
 
-                # Check if identical content already lives in this vault
-                existing_rel = vault.find_existing_by_sha256(digest)
-                if existing_rel is not None:
-                    tmp_file.unlink(missing_ok=True)
+                    # 4. Build daily category path lazily (zero empty directories)
+                    base_dest = build_daily_media_path(resolved_archive, item, depth=folder_depth)
+                    final_dest, is_dup, was_renamed = _resolve_collision_free_path(
+                        base_dest, digest
+                    )
+                    if not is_dup:
+                        final_dest.parent.mkdir(parents=True, exist_ok=True)
+                        _publish_atomic_never_overwrite(tmp_file, final_dest)
+                        if not final_dest.exists() or final_dest.stat().st_size != actual_size:
+                            raise OSError(f"Post-publish verification failed for {final_dest}")
+                    else:
+                        tmp_file.unlink(missing_ok=True)
+
+                    if was_renamed:
+                        state.renamed_collisions += 1
+
+                    rel_dest = str(final_dest.relative_to(resolved_archive))
                     vault.record_verified_file(
                         item_id=item.item_id,
                         session_id=session_id,
@@ -169,59 +231,27 @@ def run_verified_offload(
                         captured_at=item.captured_at.isoformat(),
                         size_bytes=actual_size,
                         sha256=digest,
-                        rel_dest_path=existing_rel,
+                        rel_dest_path=rel_dest,
                     )
-                    state.skipped_already_verified += 1
                     state.verified_files += 1
-                    state.verified_bytes += actual_size
-                    continue
-
-                # 4. Build daily category path lazily (zero empty directories)
-                base_dest = build_daily_media_path(resolved_archive, item, depth=folder_depth)
-                final_dest, is_dup, was_renamed = _resolve_collision_free_path(base_dest, digest)
-                if not is_dup:
-                    final_dest.parent.mkdir(parents=True, exist_ok=True)
-                    _publish_atomic_never_overwrite(tmp_file, final_dest)
-                    if not final_dest.exists() or final_dest.stat().st_size != actual_size:
-                        raise OSError(f"Post-publish verification failed for {final_dest}")
-                else:
+                    state.verified_bytes = bytes_before_file + actual_size
+                    state.recent_files = [*state.recent_files[-9:], rel_dest]
+                except Exception as exc:
+                    state.verified_bytes = bytes_before_file
+                    state.failed_files += 1
+                    state.errors.append(f"{item.name}: {exc}")
+                finally:
                     tmp_file.unlink(missing_ok=True)
 
-                if was_renamed:
-                    state.renamed_collisions += 1
-
-                rel_dest = str(final_dest.relative_to(resolved_archive))
-                vault.record_verified_file(
-                    item_id=item.item_id,
-                    session_id=session_id,
-                    source_name=item.name,
-                    category=item.category,
-                    captured_at=item.captured_at.isoformat(),
-                    size_bytes=actual_size,
-                    sha256=digest,
-                    rel_dest_path=rel_dest,
-                )
-                state.verified_files += 1
-                state.verified_bytes += actual_size
-                newly_streamed_bytes += actual_size
-                state.recent_files = [*state.recent_files[-9:], rel_dest]
-                elapsed = max(0.2, time.perf_counter() - run_t0)
-                mbps = (newly_streamed_bytes / (1024 * 1024)) / elapsed
-                state.speed_mbps = round(mbps, 1)
-                remaining_bytes = max(0, state.total_bytes - state.verified_bytes)
-                if mbps > 0.05:
-                    state.eta_seconds = round((remaining_bytes / (1024 * 1024)) / mbps, 1)
-            except Exception as exc:
-                state.failed_files += 1
-                state.errors.append(f"{item.name}: {exc}")
-            finally:
-                tmp_file.unlink(missing_ok=True)
-
-        if cancel_event is not None and cancel_event.is_set():
-            terminal = "stopped"
-        else:
-            terminal = "completed_with_errors" if state.failed_files else "completed"
-        vault.finish_session(session_id, state.verified_files, terminal)
+            if cancel_event is not None and cancel_event.is_set():
+                terminal = "stopped"
+            else:
+                terminal = "completed_with_errors" if state.failed_files else "completed"
+            vault.finish_session(session_id, state.verified_files, terminal)
+    finally:
+        if caffeinate_proc is not None:
+            with contextlib.suppress(OSError):
+                caffeinate_proc.terminate()
 
     state.running = False
     state.phase = terminal

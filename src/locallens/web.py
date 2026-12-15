@@ -133,6 +133,7 @@ class _RuntimeState:
         self.speed_cache: dict[str, float] = {}
         self.current_job: TransferProgress = TransferProgress(job_id="none")
         self.cancel_event = threading.Event()
+        self.drive_busy_reason: str | None = None
         self.lock = threading.Lock()
 
     def ensure_demo_ready(self) -> tuple[Path, Path]:
@@ -189,9 +190,9 @@ def create_app(*, volumes_root: Path = Path("/Volumes")) -> FastAPI:
     state = _RuntimeState(volumes_root=volumes_root)
 
     app = FastAPI(
-        title="LocalLens",
+        title="FreeMyiPhone",
         version=__version__,
-        description="Offline iPhone -> Pen Drive / MacBook Rescue & Storage X-Ray.",
+        description="100% Offline iPhone -> USB 3.2 Pen Drive / MacBook Rescue & Storage X-Ray.",
     )
 
     @app.get("/", response_class=HTMLResponse)
@@ -262,11 +263,21 @@ def create_app(*, volumes_root: Path = Path("/Volumes")) -> FastAPI:
 
     @app.post("/api/speedtest")
     def api_speedtest(req: SpeedTestRequest) -> dict[str, Any]:
+        with state.lock:
+            if state.current_job.running or state.drive_busy_reason:
+                raise HTTPException(
+                    status_code=409,
+                    detail="Drive is busy with another operation. Wait for it to finish first.",
+                )
+            state.drive_busy_reason = "speedtest"
         target = Path(req.archive_path).expanduser().resolve()
         try:
             mbps = benchmark_drive_speed(target, payload_mb=4)
         except OSError as exc:
             raise HTTPException(status_code=400, detail=f"Speed test failed: {exc}") from exc
+        finally:
+            with state.lock:
+                state.drive_busy_reason = None
         state.speed_cache[str(target)] = mbps
         return {"archive_path": str(target), "write_speed_mbps": mbps}
 
@@ -520,8 +531,11 @@ def create_app(*, volumes_root: Path = Path("/Volumes")) -> FastAPI:
     @app.post("/api/offload/start")
     def api_offload_start(req: OffloadRequest) -> dict[str, Any]:
         with state.lock:
-            if state.current_job.running:
-                raise HTTPException(status_code=409, detail="An offload job is already running")
+            if state.current_job.running or state.drive_busy_reason:
+                raise HTTPException(
+                    status_code=409,
+                    detail="Another drive operation is already running. Wait for it to finish.",
+                )
 
             provider = state.get_provider()
             if not state.cached_items:
@@ -606,27 +620,59 @@ def create_app(*, volumes_root: Path = Path("/Volumes")) -> FastAPI:
 
     @app.post("/api/resort")
     def api_resort(req: VaultActionRequest) -> dict[str, int]:
-        target = Path(req.archive_path).expanduser().resolve()
-        return resort_existing_archive(target)
+        with state.lock:
+            if state.current_job.running or state.drive_busy_reason:
+                raise HTTPException(
+                    status_code=409,
+                    detail="Cannot re-sort while an offload or check is running.",
+                )
+            state.drive_busy_reason = "resort"
+        try:
+            target = Path(req.archive_path).expanduser().resolve()
+            return resort_existing_archive(target)
+        finally:
+            with state.lock:
+                state.drive_busy_reason = None
 
     @app.post("/api/verify")
     def api_verify(req: VaultActionRequest) -> dict[str, Any]:
-        target = Path(req.archive_path).expanduser().resolve()
-        return verify_vault_integrity(target)
+        with state.lock:
+            if state.current_job.running or state.drive_busy_reason:
+                raise HTTPException(
+                    status_code=409,
+                    detail="Cannot verify drive while an offload or re-sort is running.",
+                )
+            state.drive_busy_reason = "verify"
+        try:
+            target = Path(req.archive_path).expanduser().resolve()
+            return verify_vault_integrity(target)
+        finally:
+            with state.lock:
+                state.drive_busy_reason = None
 
     @app.post("/api/cleanup")
     def api_cleanup(req: VaultActionRequest) -> dict[str, Any]:
-        health = probe_iphone_health(demo_active=(state.source_mode == "demo"))
-        if health.icloud_photos_enabled and not req.confirm_icloud:
-            raise HTTPException(
-                status_code=400,
-                detail="iCloud Photos is enabled on this iPhone. Confirm iCloud deletion first.",
-            )
-        provider = state.get_provider()
-        target = Path(req.archive_path).expanduser().resolve()
-        result = cleanup_verified_on_source(provider=provider, archive_root=target)
-        # Refresh cached items after cleanup
-        state.cached_items = []
-        return asdict(result)
+        with state.lock:
+            if state.current_job.running or state.drive_busy_reason:
+                raise HTTPException(
+                    status_code=409,
+                    detail="Wait for the current transfer/check to finish before cleanup.",
+                )
+            state.drive_busy_reason = "cleanup"
+        try:
+            health = probe_iphone_health(demo_active=(state.source_mode == "demo"))
+            if health.icloud_photos_enabled and not req.confirm_icloud:
+                raise HTTPException(
+                    status_code=400,
+                    detail="iCloud Photos is ON on this iPhone. Confirm iCloud deletion first.",
+                )
+            provider = state.get_provider()
+            target = Path(req.archive_path).expanduser().resolve()
+            result = cleanup_verified_on_source(provider=provider, archive_root=target)
+            state.cached_items = []
+            return asdict(result)
+        finally:
+            with state.lock:
+                state.drive_busy_reason = None
 
     return app

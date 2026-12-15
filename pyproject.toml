@@ -3,9 +3,9 @@ requires = ["hatchling>=1.25.0"]
 build-backend = "hatchling.build"
 
 [project]
-name = "locallens"
-version = "2.0.0"
-description = "Offline iPhone to Pen Drive / MacBook Rescue, Storage X-Ray & Health Suite."
+name = "freemyiphone"
+version = "2.2.0"
+description = "100% Offline iPhone to USB 3.2 Pen Drive / MacBook Rescue, Storage X-Ray & Health Suite."
 readme = "README.md"
 license = { file = "LICENSE" }
 requires-python = ">=3.11"
@@ -21,6 +21,7 @@ dependencies = [
 ]
 
 [project.scripts]
+freemyiphone = "locallens.cli:app"
 locallens = "locallens.cli:app"
 
 [dependency-groups]

@@ -4,14 +4,15 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import hashlib
 import json
 import os
 import plistlib
-import shutil
 import socket
 import struct
 import subprocess
 import threading
+from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Protocol
@@ -47,8 +48,17 @@ class MediaSourceProvider(Protocol):
     def list_media(self) -> list[SourceMediaItem]:
         """Return all photos, videos, and Live Photos on the source."""
 
-    def fetch_to_temp(self, item: SourceMediaItem, temp_dest: Path) -> None:
-        """Stream/copy ``item`` directly into ``temp_dest`` without touching originals."""
+    def fetch_to_temp(
+        self,
+        item: SourceMediaItem,
+        temp_dest: Path,
+        *,
+        on_chunk: Callable[[int], None] | None = None,
+    ) -> str | None:
+        """Stream ``item`` into ``temp_dest``, invoking ``on_chunk`` per chunk.
+
+        May return the single-pass SHA-256 hex digest computed during streaming.
+        """
 
     def move_to_recently_deleted(self, item_ids: list[str]) -> tuple[int, int]:
         """Request moving verified ``item_ids`` to Recently Deleted. Returns ``(moved, failed)``."""
@@ -312,10 +322,11 @@ def _list_dcim_via_afc() -> list[SourceMediaItem]:
 
 
 AFC_STREAM_CHUNK_BYTES = 4 * 1024 * 1024  # 4 MiB streaming chunks (low RAM for 4K .MOVs)
+AFC_IO_TIMEOUT_SECONDS = 30.0
 
 
 class _PersistentAfcClient:
-    """Thread-local USB lockdown + AFC client so worker threads never collide on event loops."""
+    """Thread-local USB lockdown + AFC client with 30s timeouts and single-pass SHA-256."""
 
     def __init__(self) -> None:
         self._tls = threading.local()
@@ -335,63 +346,93 @@ class _PersistentAfcClient:
         ld = getattr(self._tls, "ld", None)
         if afc is not None and ld is not None:
             return afc
-        ld = await create_using_usbmux(autopair=True, pair_timeout=5.0)
-        afc = AfcService(ld)
-        await afc.connect()
-        self._tls.ld = ld
-        self._tls.afc = afc
-        return afc
+        new_ld: Any = await asyncio.wait_for(
+            create_using_usbmux(autopair=True, pair_timeout=5.0),
+            timeout=AFC_IO_TIMEOUT_SECONDS,
+        )
+        new_afc: Any = AfcService(new_ld)
+        await asyncio.wait_for(new_afc.connect(), timeout=AFC_IO_TIMEOUT_SECONDS)
+        self._tls.ld = new_ld
+        self._tls.afc = new_afc
+        return new_afc
 
     async def _reset(self) -> None:
         afc = getattr(self._tls, "afc", None)
         if afc is not None:
             with contextlib.suppress(Exception):
-                await afc.close()
+                await asyncio.wait_for(afc.close(), timeout=3.0)
             self._tls.afc = None
         ld = getattr(self._tls, "ld", None)
         if ld is not None:
             with contextlib.suppress(Exception):
-                await ld.close()
+                await asyncio.wait_for(ld.close(), timeout=3.0)
             self._tls.ld = None
 
-    async def _stream_once(self, afc_path: str, temp_dest: Path) -> None:
+    async def _stream_once(
+        self,
+        afc_path: str,
+        temp_dest: Path,
+        on_chunk: Callable[[int], None] | None = None,
+    ) -> str:
         afc = await self._connect()
-        resolved = await afc.resolve_path(afc_path)
-        info = await afc.stat(resolved)
+        resolved = await asyncio.wait_for(
+            afc.resolve_path(afc_path), timeout=AFC_IO_TIMEOUT_SECONDS
+        )
+        info = await asyncio.wait_for(afc.stat(resolved), timeout=AFC_IO_TIMEOUT_SECONDS)
         remaining = int(info["st_size"])
         temp_dest.parent.mkdir(parents=True, exist_ok=True)
-        handle = await afc.fopen(resolved, "r")
+        handle = await asyncio.wait_for(afc.fopen(resolved, "r"), timeout=AFC_IO_TIMEOUT_SECONDS)
         if not handle:
             raise OSError(f"Failed to open iPhone file: {afc_path}")
+        digest = hashlib.sha256()
         try:
             with temp_dest.open("wb") as out:
                 while remaining > 0:
                     to_read = min(AFC_STREAM_CHUNK_BYTES, remaining)
-                    chunk: bytes = await afc.fread(handle, to_read)
+                    chunk: bytes = await asyncio.wait_for(
+                        afc.fread(handle, to_read),
+                        timeout=AFC_IO_TIMEOUT_SECONDS,
+                    )
                     if not chunk:
                         break
                     out.write(chunk)
+                    digest.update(chunk)
                     remaining -= len(chunk)
+                    if on_chunk is not None:
+                        on_chunk(len(chunk))
+                out.flush()
         finally:
-            await afc.fclose(handle)
+            with contextlib.suppress(Exception):
+                await asyncio.wait_for(afc.fclose(handle), timeout=5.0)
+        return digest.hexdigest()
 
-    def pull_streaming(self, afc_path: str, temp_dest: Path) -> None:
-        """Stream ``afc_path`` in 4 MiB chunks straight to ``temp_dest`` with 1 clean retry."""
+    def pull_streaming(
+        self,
+        afc_path: str,
+        temp_dest: Path,
+        on_chunk: Callable[[int], None] | None = None,
+    ) -> str:
+        """Stream ``afc_path`` in 4 MiB chunks with 30s timeout, single-pass SHA-256, and retry."""
         loop = self._ensure_loop()
         try:
-            loop.run_until_complete(self._stream_once(afc_path, temp_dest))
+            return loop.run_until_complete(self._stream_once(afc_path, temp_dest, on_chunk))
         except Exception:
             with contextlib.suppress(Exception):
                 loop.run_until_complete(self._reset())
-            loop.run_until_complete(self._stream_once(afc_path, temp_dest))
+            temp_dest.unlink(missing_ok=True)
+            return loop.run_until_complete(self._stream_once(afc_path, temp_dest, on_chunk))
 
 
 _SHARED_AFC = _PersistentAfcClient()
 
 
-def _pull_afc_file(afc_path: str, temp_dest: Path) -> None:
+def _pull_afc_file(
+    afc_path: str,
+    temp_dest: Path,
+    on_chunk: Callable[[int], None] | None = None,
+) -> str:
     """Stream a single file from iPhone /DCIM via persistent AFC directly into ``temp_dest``."""
-    _SHARED_AFC.pull_streaming(afc_path, temp_dest)
+    return _SHARED_AFC.pull_streaming(afc_path, temp_dest, on_chunk=on_chunk)
 
 
 def probe_iphone_health(
@@ -580,10 +621,15 @@ class USBIPhoneProvider:
             )
         return items
 
-    def fetch_to_temp(self, item: SourceMediaItem, temp_dest: Path) -> None:
+    def fetch_to_temp(
+        self,
+        item: SourceMediaItem,
+        temp_dest: Path,
+        *,
+        on_chunk: Callable[[int], None] | None = None,
+    ) -> str | None:
         if item.item_id.startswith("afc:"):
-            _pull_afc_file(item.item_id[4:], temp_dest)
-            return
+            return _pull_afc_file(item.item_id[4:], temp_dest, on_chunk=on_chunk)
         binary = ensure_swift_bridge_compiled()
         if binary is None:
             raise RuntimeError("Apple ImageCaptureCore Swift bridge is unavailable")
@@ -598,6 +644,9 @@ class USBIPhoneProvider:
         if proc.returncode != 0 or not temp_dest.exists():
             msg = proc.stderr.strip() or "USB download failed"
             raise OSError(f"Failed downloading {item.name} from iPhone: {msg}")
+        if on_chunk is not None:
+            on_chunk(temp_dest.stat().st_size)
+        return None
 
     def move_to_recently_deleted(self, item_ids: list[str]) -> tuple[int, int]:
         if not item_ids:
@@ -745,10 +794,24 @@ class LocalFolderProvider:
                 items.append(item)
         return items
 
-    def fetch_to_temp(self, item: SourceMediaItem, temp_dest: Path) -> None:
+    def fetch_to_temp(
+        self,
+        item: SourceMediaItem,
+        temp_dest: Path,
+        *,
+        on_chunk: Callable[[int], None] | None = None,
+    ) -> str | None:
         src = item.local_path if item.local_path is not None else (self.root_dir / item.item_id)
         temp_dest.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(src, temp_dest)
+        digest = hashlib.sha256()
+        with src.open("rb") as inp, temp_dest.open("wb") as out:
+            while chunk := inp.read(AFC_STREAM_CHUNK_BYTES):
+                out.write(chunk)
+                digest.update(chunk)
+                if on_chunk is not None:
+                    on_chunk(len(chunk))
+            out.flush()
+        return digest.hexdigest()
 
     def move_to_recently_deleted(self, item_ids: list[str]) -> tuple[int, int]:
         if not self.allow_demo_recently_deleted:
