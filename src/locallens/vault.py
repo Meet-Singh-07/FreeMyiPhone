@@ -5,6 +5,7 @@ from __future__ import annotations
 import errno
 import hashlib
 import os
+import threading
 from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
@@ -72,6 +73,7 @@ def run_verified_offload(
     filter_mode: str = "auto_fit",
     progress: TransferProgress | None = None,
     on_progress: Callable[[TransferProgress], None] | None = None,
+    cancel_event: threading.Event | None = None,
 ) -> TransferProgress:
     """Stream items directly to ``archive_root`` in precision daily folders and verify SHA-256.
 
@@ -105,6 +107,9 @@ def run_verified_offload(
         )
 
         for item in items:
+            if cancel_event is not None and cancel_event.is_set():
+                state.phase = "stopped"
+                break
             state.current_file = item.name
             if on_progress is not None:
                 on_progress(state)
@@ -186,11 +191,14 @@ def run_verified_offload(
             finally:
                 tmp_file.unlink(missing_ok=True)
 
-        terminal = "completed_with_errors" if state.failed_files else "completed"
+        if cancel_event is not None and cancel_event.is_set():
+            terminal = "stopped"
+        else:
+            terminal = "completed_with_errors" if state.failed_files else "completed"
         vault.finish_session(session_id, state.verified_files, terminal)
 
     state.running = False
-    state.phase = "completed"
+    state.phase = terminal
     state.current_file = ""
     state.finished_at = datetime.now(tz=UTC).isoformat()
     if on_progress is not None:

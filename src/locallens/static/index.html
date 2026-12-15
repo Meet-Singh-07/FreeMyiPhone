@@ -615,8 +615,9 @@
           <div class="hero-meta" style="flex:1;">
             <h2 id="transferStatus">Ready to Offload</h2>
             <div class="hero-sub" id="transferFile">Originals on iPhone stay untouched during copy</div>
-            <div style="margin-top:0.75rem;">
+            <div style="margin-top:0.75rem; display:flex; gap:0.5rem; flex-wrap:wrap;">
               <button class="btn btn-primary" id="startOffloadBtn" disabled>Offload & Verify</button>
+              <button class="btn btn-glass hidden" id="stopOffloadBtn" style="color:var(--red);">■ Stop</button>
             </div>
           </div>
         </div>
@@ -1155,16 +1156,21 @@
       const st = await res.json();
 
       if (st.total_files > 0) {
-        const pct = Math.round((st.verified_files / st.total_files) * 100);
-        document.getElementById("transferPct").textContent = pct + "%";
-        setRing(document.getElementById("transferRing"), pct, "var(--green)");
+        const rawPct = (st.verified_files / st.total_files) * 100;
+        const pctLabel = rawPct > 0 && rawPct < 1 ? rawPct.toFixed(1) + "%" : Math.round(rawPct) + "%";
+        document.getElementById("transferPct").textContent = pctLabel;
+        setRing(document.getElementById("transferRing"), rawPct, "var(--green)");
+        const errNote = st.failed_files > 0 ? ` • ${st.failed_files} skipped/err` : "";
         document.getElementById("transferStatus").textContent = st.running
-          ? `Verifying ${st.verified_files} / ${st.total_files}`
-          : `100% SHA-256 Verified (${st.verified_files} files)`;
+          ? `Verifying ${st.verified_files.toLocaleString()} / ${st.total_files.toLocaleString()}`
+          : st.phase === "stopped"
+            ? `Paused (${st.verified_files.toLocaleString()} verified — Resume anytime)`
+            : `100% SHA-256 Verified (${st.verified_files.toLocaleString()} files)`;
         document.getElementById("transferFile").textContent = st.running
-          ? `Streaming: ${st.current_file}`
-          : `Saved inside ${d ? d.archive_path : st.dest_archive_path}`;
+          ? `${st.current_file} • ${fmtBytes(st.verified_bytes)} / ${fmtBytes(st.total_bytes)}${errNote}`
+          : `${fmtBytes(st.verified_bytes)} verified${errNote} • ${d ? d.archive_path : st.dest_archive_path}`;
       }
+      document.getElementById("stopOffloadBtn").classList.toggle("hidden", !st.running);
 
       if (!st.running && state.pollTimer) {
         clearInterval(state.pollTimer);
@@ -1233,6 +1239,11 @@
       }
       document.getElementById("cleanupSub").textContent = data.message;
       await refreshVaultStatus();
+    });
+
+    document.getElementById("stopOffloadBtn").addEventListener("click", async () => {
+      document.getElementById("stopOffloadBtn").textContent = "Stopping…";
+      await fetch("/api/offload/stop", { method: "POST" });
     });
 
     document.getElementById("scanBtn").addEventListener("click", runXRay);

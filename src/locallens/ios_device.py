@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import os
 import plistlib
@@ -309,25 +310,80 @@ def _list_dcim_via_afc() -> list[SourceMediaItem]:
     return items
 
 
-def _pull_afc_file(afc_path: str, temp_dest: Path) -> None:
-    """Stream a single file from iPhone /DCIM via AFC directly into ``temp_dest``."""
+AFC_STREAM_CHUNK_BYTES = 4 * 1024 * 1024  # 4 MiB streaming chunks (low RAM for 4K .MOVs)
 
-    async def _run() -> None:
+
+class _PersistentAfcClient:
+    """Keeps one USB lockdown + AFC session alive across thousands of files."""
+
+    def __init__(self) -> None:
+        self._loop: asyncio.AbstractEventLoop | None = None
+        self._ld: Any = None
+        self._afc: Any = None
+
+    def _ensure_loop(self) -> asyncio.AbstractEventLoop:
+        if self._loop is None or self._loop.is_closed():
+            self._loop = asyncio.new_event_loop()
+        return self._loop
+
+    async def _connect(self) -> None:
         from pymobiledevice3.lockdown import create_using_usbmux
         from pymobiledevice3.services.afc import AfcService
 
-        ld: Any = await create_using_usbmux(autopair=True, pair_timeout=3.0)
-        afc = AfcService(ld)
-        try:
-            await afc.connect()
-            data: bytes = await afc.get_file_contents(afc_path)
-            temp_dest.parent.mkdir(parents=True, exist_ok=True)
-            temp_dest.write_bytes(data)
-        finally:
-            await afc.close()
-            await ld.close()
+        if self._afc is not None and self._ld is not None:
+            return
+        self._ld = await create_using_usbmux(autopair=True, pair_timeout=4.0)
+        self._afc = AfcService(self._ld)
+        await self._afc.connect()
 
-    asyncio.run(_run())
+    async def _reset(self) -> None:
+        if self._afc is not None:
+            with contextlib.suppress(Exception):
+                await self._afc.close()
+            self._afc = None
+        if self._ld is not None:
+            with contextlib.suppress(Exception):
+                await self._ld.close()
+            self._ld = None
+
+    async def _stream_once(self, afc_path: str, temp_dest: Path) -> None:
+        await self._connect()
+        afc = self._afc
+        resolved = await afc.resolve_path(afc_path)
+        info = await afc.stat(resolved)
+        remaining = int(info["st_size"])
+        temp_dest.parent.mkdir(parents=True, exist_ok=True)
+        handle = await afc.fopen(resolved, "r")
+        if not handle:
+            raise OSError(f"Failed to open iPhone file: {afc_path}")
+        try:
+            with temp_dest.open("wb") as out:
+                while remaining > 0:
+                    to_read = min(AFC_STREAM_CHUNK_BYTES, remaining)
+                    chunk: bytes = await afc.fread(handle, to_read)
+                    if not chunk:
+                        break
+                    out.write(chunk)
+                    remaining -= len(chunk)
+        finally:
+            await afc.fclose(handle)
+
+    def pull_streaming(self, afc_path: str, temp_dest: Path) -> None:
+        """Stream ``afc_path`` in 4 MiB chunks straight to ``temp_dest`` with 1 retry."""
+        loop = self._ensure_loop()
+        try:
+            loop.run_until_complete(self._stream_once(afc_path, temp_dest))
+        except Exception:
+            loop.run_until_complete(self._reset())
+            loop.run_until_complete(self._stream_once(afc_path, temp_dest))
+
+
+_SHARED_AFC = _PersistentAfcClient()
+
+
+def _pull_afc_file(afc_path: str, temp_dest: Path) -> None:
+    """Stream a single file from iPhone /DCIM via persistent AFC directly into ``temp_dest``."""
+    _SHARED_AFC.pull_streaming(afc_path, temp_dest)
 
 
 def probe_iphone_health(

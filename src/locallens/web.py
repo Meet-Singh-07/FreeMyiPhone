@@ -121,6 +121,7 @@ class _RuntimeState:
         self.thumb_cache_dir = Path(tempfile.mkdtemp(prefix="locallens_thumbs_"))
         self.speed_cache: dict[str, float] = {}
         self.current_job: TransferProgress = TransferProgress(job_id="none")
+        self.cancel_event = threading.Event()
         self.lock = threading.Lock()
 
     def ensure_demo_ready(self) -> tuple[Path, Path]:
@@ -163,6 +164,8 @@ def _sample_archive_tree(archive_root: Path, limit: int = 12) -> list[str]:
     found: list[str] = []
     for p in sorted(archive_root.rglob("*")):
         if ".locallens" in p.parts or not p.is_file():
+            continue
+        if p.name.startswith("._") or p.name == ".DS_Store":
             continue
         found.append(str(p.relative_to(archive_root)))
         if len(found) >= limit:
@@ -530,8 +533,10 @@ def create_app(*, volumes_root: Path = Path("/Volumes")) -> FastAPI:
                 total_bytes=plan.selected_bytes,
                 dest_archive_path=str(archive_root),
             )
+            state.cancel_event = threading.Event()
             state.current_job = job
             chosen_items = list(plan.selected_items)
+            cancel_ev = state.cancel_event
 
         def _worker() -> None:
             run_verified_offload(
@@ -540,6 +545,7 @@ def create_app(*, volumes_root: Path = Path("/Volumes")) -> FastAPI:
                 archive_root=archive_root,
                 filter_mode=req.filter_mode.value,
                 progress=job,
+                cancel_event=cancel_ev,
             )
 
         if req.sync:
@@ -549,6 +555,11 @@ def create_app(*, volumes_root: Path = Path("/Volumes")) -> FastAPI:
             thread.start()
 
         return asdict(state.current_job)
+
+    @app.post("/api/offload/stop")
+    def api_offload_stop() -> dict[str, Any]:
+        state.cancel_event.set()
+        return {"stopping": True}
 
     @app.get("/api/offload/status")
     def api_offload_status(archive_path: str | None = None) -> dict[str, Any]:
