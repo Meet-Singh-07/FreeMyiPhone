@@ -36,6 +36,8 @@ class FilterMode(StrEnum):
     AUTO_FIT = "auto_fit"
     EVERYTHING = "everything"
     BIG_VIDEOS = "big_videos"
+    PHOTOS_ONLY = "photos_only"
+    VIDEOS_ONLY = "videos_only"
     YEARS = "years"
 
 

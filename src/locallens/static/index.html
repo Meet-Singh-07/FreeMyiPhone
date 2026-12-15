@@ -464,6 +464,8 @@
             <button data-fm="auto_fit" class="active">Auto-Fit</button>
             <button data-fm="everything">All</button>
             <button data-fm="big_videos">Big Videos</button>
+            <button data-fm="photos_only">Photos</button>
+            <button data-fm="videos_only">Videos</button>
             <button data-fm="years">By Year</button>
           </div>
           <button class="btn btn-primary" id="scanBtn">Scan Media</button>
@@ -791,10 +793,19 @@
       document.getElementById("barLive").style.width = ((x.live_photos_bytes / tot) * 100).toFixed(1) + "%";
 
       document.getElementById("xrayLegend").innerHTML = `
-        <span><i class="dot" style="background:var(--accent)"></i>Photos: <strong>${x.photos_count}</strong> (${fmtBytes(x.photos_bytes)})</span>
-        <span><i class="dot" style="background:var(--purple)"></i>Videos: <strong>${x.videos_count}</strong> (${fmtBytes(x.videos_bytes)})</span>
+        <span style="cursor:pointer" data-quick="photos_only"><i class="dot" style="background:var(--accent)"></i>Photos: <strong>${x.photos_count}</strong> (${fmtBytes(x.photos_bytes)})</span>
+        <span style="cursor:pointer" data-quick="videos_only"><i class="dot" style="background:var(--purple)"></i>Videos: <strong>${x.videos_count}</strong> (${fmtBytes(x.videos_bytes)})</span>
         <span><i class="dot" style="background:var(--teal)"></i>Live Photos: <strong>${x.live_photos_count}</strong> (${fmtBytes(x.live_photos_bytes)})</span>
       `;
+      document.querySelectorAll("#xrayLegend [data-quick]").forEach((el) => {
+        el.addEventListener("click", () => {
+          state.filterMode = el.dataset.quick;
+          document.querySelectorAll("#filterSeg button").forEach((b) =>
+            b.classList.toggle("active", b.dataset.fm === state.filterMode)
+          );
+          updatePlan();
+        });
+      });
 
       renderYearPills();
       await updatePlan();
@@ -833,26 +844,43 @@
     });
 
     async function updatePlan() {
+      if (!state.xray) return;
       const d = currentDest();
-      if (!d || !state.xray) return;
+      // If no Pen Drive is plugged in yet, preview against a standard 128 GB USB (~118 GB usable)
+      const destFree = d ? d.free_bytes : 118 * 1024 * 1024 * 1024;
       const res = await fetch("/api/plan", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           filter_mode: state.filterMode,
-          dest_free_bytes: d.free_bytes,
+          dest_free_bytes: destFree,
           selected_years: Array.from(state.selectedYears),
-          write_speed_mbps: d.write_speed_mbps,
+          write_speed_mbps: d ? d.write_speed_mbps : null,
         }),
       });
       const plan = await res.json();
       document.getElementById("planHeadline").textContent =
-        `${plan.selected_count} items selected (${fmtBytes(plan.selected_bytes)})`;
+        `${plan.selected_count.toLocaleString()} items selected (${fmtBytes(plan.selected_bytes)})`;
+
+      const etaMin = plan.estimated_seconds
+        ? (plan.estimated_seconds >= 60
+            ? `~${Math.ceil(plan.estimated_seconds / 60)} min`
+            : `~${Math.max(1, Math.ceil(plan.estimated_seconds))}s`)
+        : "";
+      const badge = document.getElementById("planFitBadge");
+
+      if (!d) {
+        document.getElementById("planSub").textContent =
+          `Previewing against 128 GB Pen Drive • Plug in USB or switch Destination to MacBook above`;
+        badge.textContent = "Select Pen Drive or MacBook";
+        badge.className = "chip warn";
+        document.getElementById("startOffloadBtn").disabled = true;
+        return;
+      }
+
       document.getElementById("planSub").textContent =
         `Drive headroom after copy: ${fmtBytes(plan.headroom_bytes)}` +
-        (plan.estimated_seconds ? ` • Est. ~${Math.max(1, Math.ceil(plan.estimated_seconds))}s` : "");
-
-      const badge = document.getElementById("planFitBadge");
+        (etaMin ? ` • Est. ${etaMin}` : "");
       badge.textContent = plan.fits_destination ? "Fits Drive ✓" : "Exceeds Drive — Use Auto-Fit";
       badge.className = "chip " + (plan.fits_destination ? "good" : "bad");
       document.getElementById("startOffloadBtn").disabled = !plan.fits_destination || plan.selected_count === 0;

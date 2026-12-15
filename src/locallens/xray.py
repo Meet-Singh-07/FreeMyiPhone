@@ -111,6 +111,10 @@ def compute_fit_plan(
             key=lambda i: i.size_bytes,
             reverse=True,
         )
+    elif mode is FilterMode.PHOTOS_ONLY:
+        chosen = [i for i in ordered_oldest if i.category is MediaCategory.PHOTOS]
+    elif mode is FilterMode.VIDEOS_ONLY:
+        chosen = [i for i in ordered_oldest if i.category is MediaCategory.VIDEOS]
     elif mode is FilterMode.YEARS:
         active_years = selected_years or set()
         chosen = [i for i in ordered_oldest if i.captured_at.year in active_years]
