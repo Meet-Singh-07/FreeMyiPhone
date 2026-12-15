@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>LocalLens — iPhone Rescue</title>
+  <title>FreeMyiPhone — Offline iPhone Rescue</title>
   <style>
     :root {
       --bg: #f2f4f8;
@@ -412,8 +412,8 @@
 
   <header>
     <div class="brand">
-      <div class="logo-dot">L</div>
-      <span class="brand-title">LocalLens</span>
+      <div class="logo-dot">F</div>
+      <span class="brand-title">FreeMyiPhone</span>
       <span class="live-pill"><span class="pulse"></span>100% Offline</span>
     </div>
     <div class="top-controls">
@@ -1230,9 +1230,12 @@
           : `${fmtBytes(st.verified_bytes)} verified${errNote} • ${d ? d.archive_path : st.dest_archive_path}`;
       }
       document.getElementById("stopOffloadBtn").classList.toggle("hidden", !st.running);
-      document.getElementById("startOffloadBtn").disabled = st.running || document.getElementById("startOffloadBtn").disabled;
+      document.getElementById("resortVaultBtn").disabled = Boolean(st.running);
+      document.getElementById("verifyVaultBtn").disabled = Boolean(st.running);
+      document.getElementById("speedTestBtn").disabled = Boolean(st.running);
       if (st.running) {
         document.getElementById("startOffloadBtn").disabled = true;
+        document.getElementById("cleanupBtn").disabled = true;
       }
 
       if (!st.running && state.pollTimer) {
