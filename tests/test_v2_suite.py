@@ -146,6 +146,16 @@ def test_apple_glass_web_api_and_cli_end_to_end(tmp_path: Path) -> None:
     assert plan["fits_destination"] is True
     assert plan["selected_count"] == 8
 
+    prev = client.post(
+        "/api/preview",
+        json={"filter_mode": "auto_fit", "dest_free_bytes": demo_free},
+    ).json()
+    assert prev["total_selected"] == 8
+    assert len(prev["folder_tree"]) == 4
+    assert len(prev["items"]) == 8
+    first_thumb = client.get(prev["items"][0]["thumb_url"])
+    assert first_thumb.status_code == 200
+
     off = client.post(
         "/api/offload/start",
         json={

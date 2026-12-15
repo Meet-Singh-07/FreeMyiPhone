@@ -339,6 +339,65 @@
       border-radius: 14px; padding: 0.75rem 0.95rem; margin-top: 0.85rem;
       max-height: 150px; overflow: auto;
     }
+    .preview-bar {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      gap: 0.6rem; margin-top: 1rem; padding-top: 0.9rem; border-top: 1px solid var(--stroke);
+    }
+    .folder-tree {
+      margin-top: 0.75rem; max-height: 290px; overflow: auto;
+      display: flex; flex-direction: column; gap: 0.45rem;
+    }
+    .folder-tree details {
+      background: var(--glass-subtle); border: 1px solid var(--stroke);
+      border-radius: 14px; padding: 0.45rem 0.75rem;
+    }
+    .folder-tree summary {
+      cursor: pointer; font-size: 0.82rem; font-weight: 600;
+      display: flex; justify-content: space-between; align-items: center; list-style: none;
+    }
+    .folder-tree summary::-webkit-details-marker { display: none; }
+    .day-row {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      gap: 0.45rem; padding: 0.4rem 0.25rem; border-top: 1px solid var(--stroke);
+      font-size: 0.78rem;
+    }
+    .cat-btn {
+      border: 1px solid var(--stroke); background: var(--glass);
+      color: var(--text); border-radius: 999px; padding: 0.2rem 0.58rem;
+      font-size: 0.72rem; font-weight: 600; cursor: pointer;
+    }
+    .cat-btn:hover { border-color: var(--accent); color: var(--accent); }
+    .photo-grid {
+      display: grid; grid-template-columns: repeat(auto-fill, minmax(138px, 1fr));
+      gap: 0.7rem; margin-top: 0.8rem;
+    }
+    .photo-tile {
+      background: var(--glass-subtle); border: 1px solid var(--stroke);
+      border-radius: 14px; overflow: hidden; cursor: pointer;
+      transition: transform 0.16s ease, border-color 0.16s ease;
+    }
+    .photo-tile:hover { transform: translateY(-2px); border-color: var(--accent); }
+    .photo-tile img {
+      width: 100%; height: 112px; object-fit: cover; display: block; background: #0f172a;
+    }
+    .photo-cap { padding: 0.42rem 0.55rem; font-size: 0.71rem; }
+    .photo-cap strong {
+      display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .photo-cap span { color: var(--muted); font-size: 0.67rem; }
+    #lightbox {
+      position: fixed; inset: 0; z-index: 90; background: rgba(2, 6, 23, 0.75);
+      backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+      display: none; align-items: center; justify-content: center; padding: 1.25rem;
+    }
+    #lightbox.open { display: flex; }
+    .lb-card {
+      background: var(--glass-strong); border: 1px solid var(--border);
+      border-radius: 22px; max-width: 560px; width: 100%; overflow: hidden;
+      box-shadow: 0 28px 60px rgba(0, 0, 0, 0.45);
+    }
+    .lb-card img { width: 100%; max-height: 360px; object-fit: contain; background: #020617; display: block; }
+    .lb-body { padding: 1rem 1.2rem; font-size: 0.82rem; }
     .hidden { display: none !important; }
   </style>
 </head>
@@ -492,8 +551,42 @@
           </div>
           <span class="chip good" id="planFitBadge">Fits Drive ✓</span>
         </div>
+
+        <!-- LIVE FOLDER & PHOTO PREVIEW -->
+        <div class="preview-bar">
+          <div style="display:flex; align-items:center; gap:0.5rem;">
+            <div class="seg" id="previewTabSeg">
+              <button data-pt="folders" class="active">📁 Folder Preview</button>
+              <button data-pt="photos">🖼 Photo & Video Preview</button>
+            </div>
+            <span class="chip hidden" id="activeFolderChip" style="cursor:pointer;"></span>
+          </div>
+          <span style="font-size:0.76rem; color:var(--muted);" id="previewCountLabel"></span>
+        </div>
+
+        <div id="folderTreeBox" class="folder-tree"></div>
+        <div id="photoGridWrap" class="hidden">
+          <div id="photoGridBox" class="photo-grid"></div>
+          <div style="text-align:center; margin-top:0.8rem;">
+            <button class="btn btn-glass hidden" id="loadMoreBtn">Load More Photos</button>
+          </div>
+        </div>
       </div>
     </section>
+
+    <div id="lightbox">
+      <div class="lb-card">
+        <img id="lbImg" src="" alt="" />
+        <div class="lb-body">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.45rem;">
+            <strong id="lbName"></strong>
+            <button class="btn btn-glass" id="lbCloseBtn" style="padding:0.25rem 0.7rem; font-size:0.74rem;">Close</button>
+          </div>
+          <div style="color:var(--muted); font-size:0.75rem; word-break:break-all;" id="lbPath"></div>
+          <div class="chips" id="lbMeta" style="margin-top:0.55rem;"></div>
+        </div>
+      </div>
+    </div>
 
     <!-- STEP 3 & 4: VERIFIED OFFLOAD & SAFE CLEANUP -->
     <div class="grid-2">
@@ -574,6 +667,11 @@
       selectedYears: new Set(),
       xray: null,
       pollTimer: null,
+      previewTab: "folders",
+      previewDay: null,
+      previewCat: null,
+      previewOffset: 0,
+      previewTotal: 0,
     };
 
     const fmtBytes = (b) => {
@@ -875,6 +973,7 @@
         badge.textContent = "Select Pen Drive or MacBook";
         badge.className = "chip warn";
         document.getElementById("startOffloadBtn").disabled = true;
+        await loadPreview(true);
         return;
       }
 
@@ -884,7 +983,147 @@
       badge.textContent = plan.fits_destination ? "Fits Drive ✓" : "Exceeds Drive — Use Auto-Fit";
       badge.className = "chip " + (plan.fits_destination ? "good" : "bad");
       document.getElementById("startOffloadBtn").disabled = !plan.fits_destination || plan.selected_count === 0;
+      await loadPreview(true);
     }
+
+    async function loadPreview(reset = true) {
+      if (!state.xray) return;
+      if (reset) state.previewOffset = 0;
+      const d = currentDest();
+      const destFree = d ? d.free_bytes : 118 * 1024 * 1024 * 1024;
+      const res = await fetch("/api/preview", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          filter_mode: state.filterMode,
+          dest_free_bytes: destFree,
+          selected_years: Array.from(state.selectedYears),
+          day_filter: state.previewDay,
+          category_filter: state.previewCat,
+          offset: state.previewOffset,
+          limit: 24,
+        }),
+      });
+      if (!res.ok) return;
+      const data = await res.json();
+      state.previewTotal = data.total_matching;
+
+      const chip = document.getElementById("activeFolderChip");
+      if (state.previewDay || state.previewCat) {
+        chip.textContent = `${state.previewDay || "All Days"}${state.previewCat ? " / " + state.previewCat : ""} ✕`;
+        chip.classList.remove("hidden");
+      } else {
+        chip.classList.add("hidden");
+      }
+      document.getElementById("previewCountLabel").textContent =
+        `${data.total_matching.toLocaleString()} item(s) in view`;
+
+      if (reset) {
+        renderFolderTree(data.folder_tree);
+        document.getElementById("photoGridBox").innerHTML = "";
+      }
+      appendPhotoTiles(data.items);
+      state.previewOffset += data.items.length;
+      document.getElementById("loadMoreBtn").classList.toggle(
+        "hidden",
+        state.previewOffset >= state.previewTotal
+      );
+    }
+
+    function renderFolderTree(tree) {
+      const box = document.getElementById("folderTreeBox");
+      if (!tree.length) {
+        box.innerHTML = `<div style="color:var(--muted); font-size:0.8rem; padding:0.5rem;">No folders in current selection.</div>`;
+        return;
+      }
+      box.innerHTML = tree.map((yr, yi) => `
+        <details ${yi === 0 ? "open" : ""}>
+          <summary><span>📁 ${yr.year}</span><span style="color:var(--muted); font-weight:500;">${yr.count.toLocaleString()} items • ${fmtBytes(yr.bytes)}</span></summary>
+          <div style="margin-top:0.45rem; display:flex; flex-direction:column; gap:0.35rem; padding-left:0.65rem;">
+            ${yr.months.map((mo, mi) => `
+              <details ${yi === 0 && mi === 0 ? "open" : ""}>
+                <summary><span>📂 ${mo.month}</span><span style="color:var(--muted); font-weight:500;">${mo.count.toLocaleString()} items • ${fmtBytes(mo.bytes)}</span></summary>
+                <div style="margin-top:0.35rem; padding-left:0.45rem;">
+                  ${mo.days.map((dy) => `
+                    <div class="day-row">
+                      <span>📅 <strong>${dy.day}</strong> <span style="color:var(--muted);">(${fmtBytes(dy.bytes)})</span></span>
+                      <div style="display:flex; gap:0.35rem; flex-wrap:wrap;">
+                        ${dy.categories.map((c) => `
+                          <button class="cat-btn" data-day="${dy.day}" data-cat="${c.name}">
+                            ${c.name === "Photos" ? "📷" : c.name === "Videos" ? "🎬" : "✨"} ${c.name} (${c.count})
+                          </button>
+                        `).join("")}
+                      </div>
+                    </div>
+                  `).join("")}
+                </div>
+              </details>
+            `).join("")}
+          </div>
+        </details>
+      `).join("");
+
+      box.querySelectorAll(".cat-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          state.previewDay = btn.dataset.day;
+          state.previewCat = btn.dataset.cat;
+          switchPreviewTab("photos");
+          loadPreview(true);
+        });
+      });
+    }
+
+    function appendPhotoTiles(items) {
+      const grid = document.getElementById("photoGridBox");
+      items.forEach((it) => {
+        const tile = document.createElement("div");
+        tile.className = "photo-tile";
+        tile.innerHTML = `
+          <img src="${it.thumb_url}" alt="${it.name}" loading="lazy" />
+          <div class="photo-cap">
+            <strong title="${it.planned_path}">${it.name}</strong>
+            <span>${it.date} • ${fmtBytes(it.size_bytes)}</span>
+          </div>
+        `;
+        tile.addEventListener("click", () => {
+          document.getElementById("lbImg").src = it.thumb_url;
+          document.getElementById("lbName").textContent = it.name;
+          document.getElementById("lbPath").textContent = "Destination: LocalLens_Archive/" + it.planned_path;
+          document.getElementById("lbMeta").innerHTML = `
+            <span class="chip">${it.category}</span>
+            <span class="chip">${it.date}</span>
+            <span class="chip">${fmtBytes(it.size_bytes)}</span>
+          `;
+          document.getElementById("lightbox").classList.add("open");
+        });
+        grid.appendChild(tile);
+      });
+    }
+
+    function switchPreviewTab(tab) {
+      state.previewTab = tab;
+      document.querySelectorAll("#previewTabSeg button").forEach((b) =>
+        b.classList.toggle("active", b.dataset.pt === tab)
+      );
+      document.getElementById("folderTreeBox").classList.toggle("hidden", tab !== "folders");
+      document.getElementById("photoGridWrap").classList.toggle("hidden", tab !== "photos");
+    }
+
+    document.querySelectorAll("#previewTabSeg button").forEach((btn) => {
+      btn.addEventListener("click", () => switchPreviewTab(btn.dataset.pt));
+    });
+    document.getElementById("activeFolderChip").addEventListener("click", () => {
+      state.previewDay = null;
+      state.previewCat = null;
+      loadPreview(true);
+    });
+    document.getElementById("loadMoreBtn").addEventListener("click", () => loadPreview(false));
+    document.getElementById("lbCloseBtn").addEventListener("click", () => {
+      document.getElementById("lightbox").classList.remove("open");
+    });
+    document.getElementById("lightbox").addEventListener("click", (e) => {
+      if (e.target.id === "lightbox") e.target.classList.remove("open");
+    });
 
     document.getElementById("startOffloadBtn").addEventListener("click", async () => {
       const d = currentDest();

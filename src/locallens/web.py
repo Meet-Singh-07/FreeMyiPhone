@@ -2,15 +2,21 @@
 
 from __future__ import annotations
 
+import hashlib
 import shutil
+import subprocess
 import tempfile
 import threading
+from collections import defaultdict
 from dataclasses import asdict
+from html import escape
 from pathlib import Path
 from typing import Any
+from urllib.parse import quote
 
-from fastapi import FastAPI, HTTPException
-from fastapi.responses import HTMLResponse
+from fastapi import FastAPI, HTTPException, Query
+from fastapi.responses import HTMLResponse, Response
+from PIL import Image, ImageOps, UnidentifiedImageError
 from pydantic import BaseModel
 
 from locallens import __version__
@@ -69,6 +75,19 @@ class PlanRequest(BaseModel):
     write_speed_mbps: float | None = None
 
 
+class PreviewRequest(BaseModel):
+    """Request a planned folder tree and paginated photo/video preview."""
+
+    filter_mode: FilterMode = FilterMode.AUTO_FIT
+    dest_free_bytes: int
+    selected_years: list[int] = []
+    min_video_mb: int = 50
+    day_filter: str | None = None
+    category_filter: str | None = None
+    offset: int = 0
+    limit: int = 24
+
+
 class OffloadRequest(BaseModel):
     """Start a direct streaming offload + SHA-256 verification job."""
 
@@ -98,6 +117,8 @@ class _RuntimeState:
         self.demo_pendrive_dir: Path | None = None
         self.assumed_capacity_gb: int = 256
         self.cached_items: list[SourceMediaItem] = []
+        self.items_by_id: dict[str, SourceMediaItem] = {}
+        self.thumb_cache_dir = Path(tempfile.mkdtemp(prefix="locallens_thumbs_"))
         self.speed_cache: dict[str, float] = {}
         self.current_job: TransferProgress = TransferProgress(job_id="none")
         self.lock = threading.Lock()
@@ -244,6 +265,7 @@ def create_app(*, volumes_root: Path = Path("/Volumes")) -> FastAPI:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
 
         state.cached_items = items
+        state.items_by_id = {i.item_id: i for i in items}
         return {
             "source_kind": report.source_kind.value,
             "source_label": report.source_label,
@@ -273,6 +295,7 @@ def create_app(*, volumes_root: Path = Path("/Volumes")) -> FastAPI:
         if not state.cached_items:
             provider = state.get_provider()
             _, state.cached_items = analyze_source(provider)
+            state.items_by_id = {i.item_id: i for i in state.cached_items}
 
         plan = compute_fit_plan(
             state.cached_items,
@@ -291,6 +314,186 @@ def create_app(*, volumes_root: Path = Path("/Volumes")) -> FastAPI:
             "headroom_bytes": plan.headroom_bytes,
             "estimated_seconds": plan.estimated_seconds,
         }
+
+    @app.post("/api/preview")
+    def api_preview(req: PreviewRequest) -> dict[str, Any]:
+        if not state.cached_items:
+            provider = state.get_provider()
+            _, state.cached_items = analyze_source(provider)
+            state.items_by_id = {i.item_id: i for i in state.cached_items}
+
+        plan = compute_fit_plan(
+            state.cached_items,
+            mode=req.filter_mode,
+            dest_free_bytes=req.dest_free_bytes,
+            selected_years=set(req.selected_years),
+            min_video_mb=req.min_video_mb,
+        )
+
+        # Build Year -> Month -> Day -> Category folder preview tree
+        tree_acc: dict[str, dict[str, dict[str, dict[str, dict[str, int]]]]] = defaultdict(
+            lambda: defaultdict(
+                lambda: defaultdict(lambda: defaultdict(lambda: {"count": 0, "bytes": 0}))
+            )
+        )
+        for it in plan.selected_items:
+            dt = it.captured_at
+            yr = f"{dt.year:04d}"
+            ym = f"{dt.year:04d}-{dt.month:02d}"
+            ymd = f"{dt.year:04d}-{dt.month:02d}-{dt.day:02d}"
+            slot = tree_acc[yr][ym][ymd][it.category.value]
+            slot["count"] += 1
+            slot["bytes"] += it.size_bytes
+
+        folder_tree: list[dict[str, Any]] = []
+        for yr in sorted(tree_acc.keys(), reverse=True):
+            months_out: list[dict[str, Any]] = []
+            yr_count = 0
+            yr_bytes = 0
+            for ym in sorted(tree_acc[yr].keys(), reverse=True):
+                days_out: list[dict[str, Any]] = []
+                ym_count = 0
+                ym_bytes = 0
+                for ymd in sorted(tree_acc[yr][ym].keys(), reverse=True):
+                    cats_out: list[dict[str, Any]] = [
+                        {"name": cat, "count": stats["count"], "bytes": stats["bytes"]}
+                        for cat, stats in sorted(tree_acc[yr][ym][ymd].items())
+                    ]
+                    d_count = sum(int(c["count"]) for c in cats_out)
+                    d_bytes = sum(int(c["bytes"]) for c in cats_out)
+                    ym_count += d_count
+                    ym_bytes += d_bytes
+                    days_out.append(
+                        {"day": ymd, "count": d_count, "bytes": d_bytes, "categories": cats_out}
+                    )
+                yr_count += ym_count
+                yr_bytes += ym_bytes
+                months_out.append(
+                    {"month": ym, "count": ym_count, "bytes": ym_bytes, "days": days_out}
+                )
+            folder_tree.append(
+                {"year": yr, "count": yr_count, "bytes": yr_bytes, "months": months_out}
+            )
+
+        # Filter grid items if user clicked a specific day or category in the folder tree
+        filtered: list[SourceMediaItem] = []
+        for it in reversed(plan.selected_items):
+            ymd = it.captured_at.strftime("%Y-%m-%d")
+            if req.day_filter and ymd != req.day_filter:
+                continue
+            if req.category_filter and it.category.value != req.category_filter:
+                continue
+            filtered.append(it)
+
+        page = filtered[req.offset : req.offset + req.limit]
+        items_out = []
+        for it in page:
+            dt = it.captured_at
+            planned_rel = (
+                f"{dt.year:04d}/{dt.year:04d}-{dt.month:02d}/"
+                f"{dt.year:04d}-{dt.month:02d}-{dt.day:02d}/{it.category.value}/{it.name}"
+            )
+            items_out.append(
+                {
+                    "item_id": it.item_id,
+                    "name": it.name,
+                    "category": it.category.value,
+                    "size_bytes": it.size_bytes,
+                    "date": dt.strftime("%Y-%m-%d"),
+                    "planned_path": planned_rel,
+                    "thumb_url": f"/api/preview/thumb?item_id={quote(it.item_id, safe='')}",
+                }
+            )
+
+        return {
+            "total_selected": len(plan.selected_items),
+            "total_matching": len(filtered),
+            "offset": req.offset,
+            "limit": req.limit,
+            "folder_tree": folder_tree,
+            "items": items_out,
+        }
+
+    @app.get("/api/preview/thumb")
+    def api_preview_thumb(item_id: str = Query(...)) -> Response:
+        item = state.items_by_id.get(item_id)
+        if item is None:
+            raise HTTPException(status_code=404, detail="Preview item not found")
+
+        cache_key = hashlib.sha256(f"{item.item_id}:{item.size_bytes}".encode()).hexdigest()[:24]
+        cached_jpg = state.thumb_cache_dir / f"{cache_key}.jpg"
+        if cached_jpg.exists():
+            return Response(content=cached_jpg.read_bytes(), media_type="image/jpeg")
+
+        # Generate real JPEG thumbnail for Photos (<= 15 MB) using Pillow or macOS sips (for HEIC)
+        if item.category.value == "Photos" and 0 < item.size_bytes <= 15 * 1024 * 1024:
+            raw_tmp: Path | None = None
+            try:
+                if item.local_path is not None and item.local_path.exists():
+                    src_path = item.local_path
+                else:
+                    raw_tmp = state.thumb_cache_dir / f"{cache_key}{Path(item.name).suffix}"
+                    state.get_provider().fetch_to_temp(item, raw_tmp)
+                    src_path = raw_tmp
+
+                # Try Pillow first (JPEG/PNG/WebP)
+                try:
+                    with Image.open(src_path) as img:
+                        transposed = ImageOps.exif_transpose(img).convert("RGB")
+                        transposed.thumbnail((320, 320))
+                        transposed.save(cached_jpg, format="JPEG", quality=78)
+                    return Response(content=cached_jpg.read_bytes(), media_type="image/jpeg")
+                except (UnidentifiedImageError, OSError, ValueError):
+                    pass
+
+                # Fallback to macOS native sips (converts iPhone .HEIC natively!)
+                if Path("/usr/bin/sips").exists():
+                    proc = subprocess.run(
+                        [
+                            "/usr/bin/sips",
+                            "-s",
+                            "format",
+                            "jpeg",
+                            "-Z",
+                            "320",
+                            str(src_path),
+                            "--out",
+                            str(cached_jpg),
+                        ],
+                        capture_output=True,
+                        check=False,
+                        timeout=6.0,
+                    )
+                    if proc.returncode == 0 and cached_jpg.exists():
+                        return Response(content=cached_jpg.read_bytes(), media_type="image/jpeg")
+            except Exception:
+                pass
+            finally:
+                if raw_tmp is not None:
+                    raw_tmp.unlink(missing_ok=True)
+
+        # Sleek Apple Glass SVG preview card for Videos / LivePhotos / unsupported files
+        ext = escape(Path(item.name).suffix.upper().lstrip(".") or "MEDIA")
+        cat = escape(item.category.value)
+        accent = (
+            "#bf5af2"
+            if item.category.value == "Videos"
+            else ("#64d2ff" if item.category.value == "LivePhotos" else "#2997ff")
+        )
+        mb = f"{item.size_bytes / (1024 * 1024):.1f} MB"
+        svg = (
+            f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 240">'
+            f'<rect width="320" height="240" fill="#0f172a"/>'
+            f'<rect x="95" y="54" width="130" height="72" rx="16" '
+            f'fill="#1e293b" stroke="{accent}" stroke-width="2.5"/>'
+            f'<text x="160" y="98" fill="{accent}" font-family="-apple-system,sans-serif" '
+            f'font-size="22" font-weight="700" text-anchor="middle">{ext}</text>'
+            f'<text x="160" y="156" fill="#e2e8f0" font-family="-apple-system,sans-serif" '
+            f'font-size="13" font-weight="600" text-anchor="middle">{cat}</text>'
+            f'<text x="160" y="180" fill="#94a3b8" font-family="-apple-system,sans-serif" '
+            f'font-size="12" text-anchor="middle">{escape(mb)}</text></svg>'
+        )
+        return Response(content=svg.encode("utf-8"), media_type="image/svg+xml")
 
     @app.post("/api/offload/start")
     def api_offload_start(req: OffloadRequest) -> dict[str, Any]:
