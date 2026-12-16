@@ -1,5 +1,14 @@
 # Changelog
 
+## [3.0.0] - 2026-12-16
+
+### Added & Redesigned
+- **Apple Titanium Bento UI Redesign**: Complete visual overhaul inspired by Apple.com & macOS Sequoia Bento grids (pure `#F5F5F7` Light / `#000000` OLED Dark + `Auto` corner toggle, `tabular-nums`, spring animations, Apple-style rotating loaders on Check Drive / Re-Sort / Cleanup).
+- **Custom iPhone-Themed `FreeMyiPhone` SVG App Icon**: Squircle icon in Apple Ultramarine / Indigo (`#0A84FF → #0071E3 → #5E5CE6`) matching iPhone 16 design language.
+- **Renamed Pen Drive Folder**: Archives are now created cleanly under `FreeMyiPhone_Archive/` instead of `LocalLens_Archive/`.
+- **Smart Cleanup Date-Range Guide**: Card 5 displays the exact verified date range (`YYYY-MM-DD → YYYY-MM-DD`) stored in `vault.db`.
+- **1-Click Vercel Deployment (`vercel.json`) + Interactive Cloud Demo Mode**: Seamless static resume preview mode when deployed to Vercel, while preserving 100% real USB hardware functionality locally on macOS.
+
 ## [2.2.0] - 2026-12-16
 
 ### Added & Improved

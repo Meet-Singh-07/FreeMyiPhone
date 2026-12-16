@@ -230,7 +230,9 @@ class VaultDB:
                 ) AS pending_cleanup_bytes,
                 SUM(
                     CASE WHEN status = 'cleaned_from_source' THEN 1 ELSE 0 END
-                ) AS already_cleaned_count
+                ) AS already_cleaned_count,
+                MIN(CASE WHEN status = 'verified' THEN substr(captured_at, 1, 10) END) AS min_date,
+                MAX(CASE WHEN status = 'verified' THEN substr(captured_at, 1, 10) END) AS max_date
             FROM verified_files
             """
         ).fetchone()
@@ -247,5 +249,7 @@ class VaultDB:
             "pending_cleanup_count": int(row["pending_cleanup_count"] or 0),
             "pending_cleanup_bytes": int(row["pending_cleanup_bytes"] or 0),
             "already_cleaned_count": int(row["already_cleaned_count"] or 0),
+            "verified_min_date": row["min_date"],
+            "verified_max_date": row["max_date"],
             "sessions": sessions,
         }
