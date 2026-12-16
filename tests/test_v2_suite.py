@@ -184,4 +184,4 @@ def test_apple_glass_web_api_and_cli_end_to_end(tmp_path: Path) -> None:
         ).exit_code
         == 0
     )
-    assert runner.invoke(cli_app, ["verify", str(cli_dst / "LocalLens_Archive")]).exit_code == 0
+    assert runner.invoke(cli_app, ["verify", str(cli_dst / "FreeMyiPhone_Archive")]).exit_code == 0

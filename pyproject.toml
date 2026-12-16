@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "freemyiphone"
-version = "2.2.0"
+version = "3.0.0"
 description = "100% Offline iPhone to USB 3.2 Pen Drive / MacBook Rescue, Storage X-Ray & Health Suite."
 readme = "README.md"
 license = { file = "LICENSE" }

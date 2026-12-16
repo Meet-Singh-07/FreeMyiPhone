@@ -1,4 +1,4 @@
-# FreeMyiPhone — Complete Project Documentation (`v2.2.0`)
+# FreeMyiPhone — Complete Project Documentation (`v3.0.0`)
 
 **Repository**: https://github.com/Meet-Singh-07/FreeMyiPhone  
 **License**: MIT  
@@ -77,7 +77,7 @@ FreeMyiPhone/
 
 ### 5-Bucket Daily Folder Hierarchy
 ```text
-<PenDrive>/LocalLens_Archive/
+<PenDrive>/FreeMyiPhone_Archive/
 ├── 2025/
 │   └── 2025-10/
 │       └── 2025-10-09/
@@ -142,12 +142,23 @@ uv run freemyiphone xray
 uv run freemyiphone offload --dest /Volumes/YOUR_USB --mode auto_fit
 
 # Full disk SHA-256 integrity audit
-uv run freemyiphone verify /Volumes/YOUR_USB/LocalLens_Archive
+uv run freemyiphone verify /Volumes/YOUR_USB/FreeMyiPhone_Archive
 ```
 
 ---
 
-## 7. Developer & GitHub Workflow
+## 7. Deploying the Interactive Resume Demo on Vercel
+
+`vercel.json` is pre-configured for zero-build static deployment of the Apple Titanium Bento UI (`src/locallens/static/index.html`):
+
+1. Go to [vercel.com/new](https://vercel.com/new) and import **`Meet-Singh-07/FreeMyiPhone`**.
+2. Leave all settings as detected (reads `vercel.json` automatically: `outputDirectory: src/locallens/static`, `buildCommand: ""`).
+3. Click **Deploy** — live in ~10 seconds!
+4. When opened on Vercel, the app automatically detects static cloud hosting and launches **Interactive Cloud Demo Mode** (simulated iPhone 16 256 GB → SanDisk 128 GB USB 3.2) so recruiters can interact with every filter, folder tree, photo preview, animated SHA-256 offload ring, and cleanup flow directly from your resume link.
+
+---
+
+## 8. Developer & GitHub Workflow
 
 ### Quality Checks (Run Before Every Commit)
 ```bash

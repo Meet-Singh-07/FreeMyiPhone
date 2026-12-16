@@ -27,8 +27,8 @@ from locallens.web import create_app
 from locallens.xray import analyze_source, compute_fit_plan
 
 app = typer.Typer(
-    name="locallens",
-    help="Offline iPhone -> Pen Drive / MacBook Rescue, Storage X-Ray & Health Suite.",
+    name="freemyiphone",
+    help="100% Offline iPhone -> USB 3.2 Pen Drive / MacBook Rescue & Storage X-Ray.",
     no_args_is_help=True,
     add_completion=False,
 )
@@ -231,7 +231,7 @@ def serve(
     console = Console()
     url = f"http://127.0.0.1:{port}"
     console.print(
-        f"[bold green]LocalLens v{__version__}[/bold green] running at "
+        f"[bold green]FreeMyiPhone v{__version__}[/bold green] running at "
         f"[bold cyan]{url}[/bold cyan] (100% offline, local-only)."
     )
     web_app = create_app()

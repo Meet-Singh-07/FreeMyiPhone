@@ -3,439 +3,767 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>FreeMyiPhone — Offline iPhone Rescue</title>
+  <title>FreeMyiPhone — Offline iPhone Storage Rescue</title>
   <style>
     :root {
-      --bg: #f2f4f8;
-      --orb-1: rgba(56, 189, 248, 0.28);
-      --orb-2: rgba(167, 139, 250, 0.25);
-      --orb-3: rgba(52, 211, 153, 0.2);
-      --glass: rgba(255, 255, 255, 0.62);
-      --glass-strong: rgba(255, 255, 255, 0.84);
-      --glass-subtle: rgba(255, 255, 255, 0.42);
-      --border: rgba(255, 255, 255, 0.75);
-      --stroke: rgba(15, 23, 42, 0.08);
-      --shadow: 0 18px 45px -15px rgba(15, 23, 42, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.85);
-      --text: #0f172a;
-      --muted: #64748b;
+      --bg: #f5f5f7;
+      --surface: rgba(255, 255, 255, 0.86);
+      --surface-solid: #ffffff;
+      --surface-muted: #f2f2f7;
+      --border: rgba(0, 0, 0, 0.06);
+      --border-strong: rgba(0, 0, 0, 0.11);
+      --shadow: 0 1px 2px rgba(0, 0, 0, 0.03), 0 14px 34px -14px rgba(0, 0, 0, 0.08);
+      --shadow-hover: 0 4px 12px rgba(0, 0, 0, 0.05), 0 22px 44px -16px rgba(0, 0, 0, 0.11);
+      --text: #1d1d1f;
+      --text-secondary: #6e6e73;
       --accent: #0071e3;
-      --accent-glow: rgba(0, 113, 227, 0.25);
-      --green: #16a34a;
+      --accent-hover: #0077ed;
+      --accent-soft: rgba(0, 113, 227, 0.1);
+      --indigo: #5856d6;
+      --mint: #00a89d;
+      --green: #28a745;
+      --green-soft: rgba(40, 167, 69, 0.12);
       --amber: #d97706;
-      --red: #dc2626;
-      --purple: #7c3aed;
-      --teal: #0d9488;
-      --ring-track: rgba(15, 23, 42, 0.08);
+      --amber-soft: rgba(217, 119, 6, 0.12);
+      --red: #ff3b30;
+      --red-soft: rgba(255, 59, 48, 0.11);
+      --pink: #e11d48;
+      --track: rgba(0, 0, 0, 0.06);
+      --glow-1: rgba(0, 113, 227, 0.08);
+      --glow-2: rgba(88, 86, 214, 0.07);
     }
 
     html.dark {
-      --bg: #070b14;
-      --orb-1: rgba(14, 165, 233, 0.22);
-      --orb-2: rgba(139, 92, 246, 0.22);
-      --orb-3: rgba(16, 185, 129, 0.15);
-      --glass: rgba(22, 29, 45, 0.56);
-      --glass-strong: rgba(18, 24, 38, 0.88);
-      --glass-subtle: rgba(255, 255, 255, 0.05);
-      --border: rgba(255, 255, 255, 0.14);
-      --stroke: rgba(255, 255, 255, 0.09);
-      --shadow: 0 24px 54px -16px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.14);
-      --text: #f8fafc;
-      --muted: #94a3b8;
-      --accent: #2997ff;
-      --accent-glow: rgba(41, 151, 255, 0.3);
+      --bg: #000000;
+      --surface: rgba(22, 22, 26, 0.78);
+      --surface-solid: #16161a;
+      --surface-muted: rgba(255, 255, 255, 0.05);
+      --border: rgba(255, 255, 255, 0.09);
+      --border-strong: rgba(255, 255, 255, 0.15);
+      --shadow: 0 1px 0 rgba(255, 255, 255, 0.05) inset, 0 20px 44px -18px rgba(0, 0, 0, 0.75);
+      --shadow-hover: 0 1px 0 rgba(255, 255, 255, 0.09) inset, 0 28px 56px -18px rgba(0, 0, 0, 0.85);
+      --text: #f5f5f7;
+      --text-secondary: #86868b;
+      --accent: #0a84ff;
+      --accent-hover: #409cff;
+      --accent-soft: rgba(10, 132, 255, 0.16);
+      --indigo: #5e5ce6;
+      --mint: #64d2ff;
       --green: #30d158;
-      --amber: #ffd60a;
+      --green-soft: rgba(48, 209, 88, 0.15);
+      --amber: #ff9f0a;
+      --amber-soft: rgba(255, 159, 10, 0.16);
       --red: #ff453a;
-      --purple: #bf5af2;
-      --teal: #64d2ff;
-      --ring-track: rgba(255, 255, 255, 0.1);
+      --red-soft: rgba(255, 69, 58, 0.16);
+      --pink: #ff375f;
+      --track: rgba(255, 255, 255, 0.08);
+      --glow-1: rgba(10, 132, 255, 0.14);
+      --glow-2: rgba(94, 92, 230, 0.12);
     }
 
     * { box-sizing: border-box; margin: 0; padding: 0; }
+
     body {
-      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Helvetica Neue", sans-serif;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Helvetica Neue", system-ui, sans-serif;
       background: var(--bg);
       color: var(--text);
       min-height: 100vh;
       overflow-x: hidden;
-      transition: background 0.35s ease, color 0.35s ease;
       -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+      transition: background 0.35s cubic-bezier(0.16, 1, 0.3, 1), color 0.35s ease;
     }
 
-    /* Ambient floating Apple Liquid Glass aurora */
+    /* Subtle Apple titanium ambient gradient */
     .ambient {
       position: fixed;
       inset: 0;
       z-index: -1;
-      overflow: hidden;
       pointer-events: none;
+      background:
+        radial-gradient(900px 520px at 14% -8%, var(--glow-1), transparent 65%),
+        radial-gradient(820px 520px at 88% 8%, var(--glow-2), transparent 65%);
     }
-    .orb {
-      position: absolute;
+
+    @keyframes enterSpring {
+      from { opacity: 0; transform: translateY(18px) scale(0.99); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+
+    @keyframes breathe {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.55; transform: scale(0.92); }
+    }
+
+    .spinner {
+      width: 13px;
+      height: 13px;
+      border: 2px solid currentColor;
+      border-right-color: transparent;
       border-radius: 50%;
-      filter: blur(85px);
-      animation: floatOrb 20s ease-in-out infinite alternate;
-    }
-    .orb.o1 { width: 520px; height: 520px; background: var(--orb-1); top: -140px; left: -100px; }
-    .orb.o2 { width: 480px; height: 480px; background: var(--orb-2); top: 20%; right: -120px; animation-delay: -6s; }
-    .orb.o3 { width: 440px; height: 440px; background: var(--orb-3); bottom: -140px; left: 28%; animation-delay: -12s; }
-
-    @keyframes floatOrb {
-      0% { transform: translate(0, 0) scale(1); }
-      100% { transform: translate(36px, -28px) scale(1.08); }
+      display: inline-block;
+      animation: spin 0.7s linear infinite;
+      vertical-align: -2px;
     }
 
-    @keyframes fadeUp {
-      from { opacity: 0; transform: translateY(14px); }
-      to { opacity: 1; transform: translateY(0); }
+    /* Sticky Apple Nav Bar */
+    .nav-wrap {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      padding: 0.85rem 1.25rem 0.5rem;
+      backdrop-filter: blur(22px) saturate(180%);
+      -webkit-backdrop-filter: blur(22px) saturate(180%);
+      background: color-mix(in srgb, var(--bg) 72%, transparent);
+      border-bottom: 1px solid var(--border);
     }
 
-    /* Top bar */
     header {
-      max-width: 1120px;
-      margin: 1.1rem auto 0;
-      padding: 0.7rem 1.15rem;
-      border-radius: 999px;
-      background: var(--glass);
-      backdrop-filter: blur(28px) saturate(185%);
-      -webkit-backdrop-filter: blur(28px) saturate(185%);
-      border: 1px solid var(--border);
-      box-shadow: var(--shadow);
+      max-width: 1140px;
+      margin: 0 auto;
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 1rem;
-      position: sticky;
-      top: 0.9rem;
-      z-index: 30;
-    }
-    .brand { display: flex; align-items: center; gap: 0.65rem; }
-    .logo-dot {
-      width: 28px; height: 28px; border-radius: 50%;
-      background: linear-gradient(135deg, var(--accent), var(--purple));
-      box-shadow: 0 4px 14px var(--accent-glow);
-      display: grid; place-items: center; color: #fff; font-weight: 700; font-size: 0.82rem;
-    }
-    .brand-title { font-size: 1.02rem; font-weight: 650; letter-spacing: -0.02em; }
-    .live-pill {
-      display: inline-flex; align-items: center; gap: 0.38rem;
-      padding: 0.2rem 0.6rem; border-radius: 999px;
-      background: var(--glass-subtle); border: 1px solid var(--stroke);
-      font-size: 0.72rem; font-weight: 600; color: var(--muted);
-    }
-    .pulse {
-      width: 7px; height: 7px; border-radius: 50%; background: var(--green);
-      box-shadow: 0 0 0 0 rgba(48, 209, 88, 0.6);
-      animation: pulseAnim 2.2s infinite;
-    }
-    @keyframes pulseAnim {
-      70% { box-shadow: 0 0 0 7px rgba(48, 209, 88, 0); }
-      100% { box-shadow: 0 0 0 0 rgba(48, 209, 88, 0); }
+      flex-wrap: wrap;
     }
 
-    .top-controls { display: flex; align-items: center; gap: 0.55rem; }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 0.7rem;
+    }
 
-    /* Segmented Apple Glass Pill */
+    .app-icon {
+      width: 34px;
+      height: 34px;
+      border-radius: 9px;
+      box-shadow: 0 4px 14px rgba(0, 113, 227, 0.28);
+      flex-shrink: 0;
+      transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    .brand:hover .app-icon { transform: scale(1.06); }
+
+    .brand-name {
+      font-size: 1.05rem;
+      font-weight: 700;
+      letter-spacing: -0.025em;
+    }
+    .brand-name span { color: var(--accent); }
+
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+      padding: 0.24rem 0.68rem;
+      border-radius: 999px;
+      background: var(--surface-muted);
+      border: 1px solid var(--border);
+      font-size: 0.72rem;
+      font-weight: 600;
+      color: var(--text-secondary);
+    }
+    .status-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--green);
+      animation: breathe 2.4s ease-in-out infinite;
+    }
+
+    .nav-actions {
+      display: flex;
+      align-items: center;
+      gap: 0.55rem;
+    }
+
+    /* Apple Segmented Control */
     .seg {
       display: inline-flex;
-      background: var(--glass-subtle);
-      border: 1px solid var(--stroke);
+      align-items: center;
+      background: var(--surface-muted);
+      border: 1px solid var(--border);
       border-radius: 999px;
-      padding: 0.18rem;
-      gap: 0.15rem;
+      padding: 3px;
+      gap: 2px;
     }
     .seg button {
-      border: none; background: transparent; color: var(--muted);
-      padding: 0.3rem 0.72rem; border-radius: 999px;
-      font-size: 0.76rem; font-weight: 600; cursor: pointer;
-      transition: all 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+      border: none;
+      background: transparent;
+      color: var(--text-secondary);
+      padding: 0.3rem 0.72rem;
+      border-radius: 999px;
+      font-size: 0.75rem;
+      font-weight: 600;
+      font-family: inherit;
+      cursor: pointer;
+      transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+      white-space: nowrap;
     }
+    .seg button:hover { color: var(--text); }
     .seg button.active {
-      background: var(--glass-strong);
+      background: var(--surface-solid);
       color: var(--text);
-      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12);
     }
 
-    /* Main Container */
+    /* Editorial Hero Intro */
+    .hero-banner {
+      max-width: 1140px;
+      margin: 1.65rem auto 1.25rem;
+      padding: 0 1.25rem;
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 1rem;
+      flex-wrap: wrap;
+      animation: enterSpring 0.55s cubic-bezier(0.16, 1, 0.3, 1) both;
+    }
+    .hero-banner h1 {
+      font-size: clamp(1.65rem, 2.8vw, 2.25rem);
+      font-weight: 700;
+      letter-spacing: -0.035em;
+      line-height: 1.12;
+    }
+    .hero-banner h1 span {
+      background: linear-gradient(120deg, var(--accent), var(--indigo));
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+    .hero-banner p {
+      color: var(--text-secondary);
+      font-size: 0.92rem;
+      margin-top: 0.35rem;
+      letter-spacing: -0.01em;
+    }
+
+    .demo-banner {
+      max-width: 1140px;
+      margin: 0 auto 1rem;
+      padding: 0 1.25rem;
+    }
+    .demo-banner-inner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.85rem;
+      flex-wrap: wrap;
+      padding: 0.72rem 1.05rem;
+      border-radius: 16px;
+      background: var(--accent-soft);
+      border: 1px solid color-mix(in srgb, var(--accent) 26%, transparent);
+      font-size: 0.82rem;
+    }
+
+    /* Main Bento Layout */
     main {
-      max-width: 1120px;
-      margin: 1.4rem auto 4rem;
-      padding: 0 1rem;
+      max-width: 1140px;
+      margin: 0 auto 4.5rem;
+      padding: 0 1.25rem;
       display: flex;
       flex-direction: column;
       gap: 1.15rem;
     }
 
-    .grid-2 {
+    .bento-2 {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(330px, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
       gap: 1.15rem;
     }
 
-    .glass-card {
-      background: var(--glass);
-      backdrop-filter: blur(28px) saturate(185%);
-      -webkit-backdrop-filter: blur(28px) saturate(185%);
+    .bento-card {
+      position: relative;
+      background: var(--surface);
+      backdrop-filter: blur(26px) saturate(180%);
+      -webkit-backdrop-filter: blur(26px) saturate(180%);
       border: 1px solid var(--border);
-      outline: 1px solid var(--stroke);
       border-radius: 24px;
-      padding: 1.35rem 1.45rem;
+      padding: 1.45rem 1.55rem;
       box-shadow: var(--shadow);
-      animation: fadeUp 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
-      transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+      animation: enterSpring 0.6s cubic-bezier(0.16, 1, 0.3, 1) both;
+      transition: transform 0.28s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.28s ease, border-color 0.25s ease;
     }
-    .glass-card:hover { transform: translateY(-2px); }
+    .bento-card:nth-child(2) { animation-delay: 0.06s; }
+    .bento-card:hover {
+      border-color: var(--border-strong);
+      box-shadow: var(--shadow-hover);
+      transform: translateY(-2px);
+    }
 
     .card-head {
-      display: flex; align-items: center; justify-content: space-between;
-      margin-bottom: 1rem; gap: 0.5rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.6rem;
+      margin-bottom: 1.15rem;
+      flex-wrap: wrap;
     }
-    .step-title {
-      display: flex; align-items: center; gap: 0.5rem;
-      font-size: 0.98rem; font-weight: 650; letter-spacing: -0.015em;
+    .card-title {
+      display: flex;
+      align-items: center;
+      gap: 0.55rem;
+      font-size: 0.96rem;
+      font-weight: 650;
+      letter-spacing: -0.018em;
     }
-    .step-num {
-      width: 22px; height: 22px; border-radius: 50%;
-      background: var(--glass-subtle); border: 1px solid var(--stroke);
-      display: inline-grid; place-items: center;
-      font-size: 0.72rem; font-weight: 700; color: var(--accent);
+    .step-badge {
+      width: 24px;
+      height: 24px;
+      border-radius: 8px;
+      background: var(--accent-soft);
+      color: var(--accent);
+      display: inline-grid;
+      place-items: center;
+      font-size: 0.74rem;
+      font-weight: 700;
     }
 
-    /* Info (i) button & floating glass popover */
+    /* Info (i) button & frosted popover */
     .info-btn {
-      width: 21px; height: 21px; border-radius: 50%;
-      border: 1px solid var(--stroke);
-      background: var(--glass-subtle);
-      color: var(--muted);
-      font-size: 0.72rem; font-weight: 700; font-style: italic; font-family: Georgia, serif;
-      cursor: pointer; display: inline-grid; place-items: center;
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      border: 1px solid var(--border-strong);
+      background: var(--surface-muted);
+      color: var(--text-secondary);
+      font-size: 0.7rem;
+      font-weight: 700;
+      font-style: italic;
+      font-family: Georgia, serif;
+      cursor: pointer;
+      display: inline-grid;
+      place-items: center;
       transition: all 0.18s ease;
     }
-    .info-btn:hover { color: var(--accent); border-color: var(--accent); transform: scale(1.08); }
+    .info-btn:hover { color: var(--accent); border-color: var(--accent); transform: scale(1.1); }
 
     #popover {
       position: fixed;
-      z-index: 100;
-      max-width: 290px;
-      padding: 0.8rem 0.95rem;
+      z-index: 120;
+      max-width: 300px;
+      padding: 0.85rem 1rem;
       border-radius: 16px;
-      background: var(--glass-strong);
-      backdrop-filter: blur(30px) saturate(190%);
-      -webkit-backdrop-filter: blur(30px) saturate(190%);
-      border: 1px solid var(--border);
-      outline: 1px solid var(--stroke);
-      box-shadow: 0 20px 44px rgba(0, 0, 0, 0.28);
+      background: var(--surface-solid);
+      border: 1px solid var(--border-strong);
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.24);
       font-size: 0.8rem;
-      line-height: 1.45;
+      line-height: 1.5;
       color: var(--text);
       opacity: 0;
       transform: translateY(6px) scale(0.97);
       pointer-events: none;
-      transition: opacity 0.18s ease, transform 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+      transition: opacity 0.18s ease, transform 0.2s cubic-bezier(0.16, 1, 0.3, 1);
     }
     #popover.open { opacity: 1; transform: translateY(0) scale(1); pointer-events: auto; }
 
-    /* Ring Gauge Layout */
+    /* Concentric Apple Ring Gauge */
     .device-hero {
-      display: flex; align-items: center; gap: 1.2rem; margin: 0.4rem 0 1rem;
+      display: flex;
+      align-items: center;
+      gap: 1.25rem;
+      margin: 0.25rem 0 0.75rem;
     }
-    .ring-wrap { position: relative; width: 92px; height: 92px; flex-shrink: 0; }
-    .ring-wrap svg { width: 92px; height: 92px; transform: rotate(-90deg); }
-    .ring-track { fill: none; stroke: var(--ring-track); stroke-width: 8; }
+    .ring-wrap { position: relative; width: 96px; height: 96px; flex-shrink: 0; }
+    .ring-wrap svg { width: 96px; height: 96px; transform: rotate(-90deg); }
+    .ring-track { fill: none; stroke: var(--track); stroke-width: 8.5; }
     .ring-fill {
-      fill: none; stroke: var(--accent); stroke-width: 8; stroke-linecap: round;
-      transition: stroke-dashoffset 0.75s cubic-bezier(0.22, 1, 0.36, 1), stroke 0.3s ease;
+      fill: none;
+      stroke: var(--accent);
+      stroke-width: 8.5;
+      stroke-linecap: round;
+      transition: stroke-dashoffset 0.8s cubic-bezier(0.16, 1, 0.3, 1), stroke 0.3s ease;
     }
     .ring-center {
-      position: absolute; inset: 0; display: flex; flex-direction: column;
-      align-items: center; justify-content: center; font-weight: 700; font-size: 0.92rem;
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      font-weight: 700;
+      font-size: 0.96rem;
+      font-variant-numeric: tabular-nums;
+      letter-spacing: -0.02em;
     }
-    .ring-center small { font-size: 0.62rem; font-weight: 600; color: var(--muted); }
+    .ring-center small {
+      font-size: 0.6rem;
+      font-weight: 600;
+      color: var(--text-secondary);
+      letter-spacing: 0.05em;
+      margin-top: 1px;
+    }
 
-    .hero-meta h2 { font-size: 1.18rem; font-weight: 700; letter-spacing: -0.02em; }
-    .hero-sub { font-size: 0.8rem; color: var(--muted); margin-top: 0.15rem; }
+    .metric-head {
+      font-size: 1.24rem;
+      font-weight: 700;
+      letter-spacing: -0.028em;
+      font-variant-numeric: tabular-nums;
+    }
+    .metric-sub {
+      font-size: 0.81rem;
+      color: var(--text-secondary);
+      margin-top: 0.2rem;
+      font-variant-numeric: tabular-nums;
+    }
 
-    .chips { display: flex; flex-wrap: wrap; gap: 0.45rem; margin-top: 0.55rem; }
+    .chips { display: flex; flex-wrap: wrap; gap: 0.42rem; margin-top: 0.65rem; }
     .chip {
-      display: inline-flex; align-items: center; gap: 0.32rem;
-      padding: 0.24rem 0.62rem; border-radius: 999px;
-      font-size: 0.73rem; font-weight: 600;
-      background: var(--glass-subtle); border: 1px solid var(--stroke);
+      display: inline-flex;
+      align-items: center;
+      gap: 0.32rem;
+      padding: 0.24rem 0.64rem;
+      border-radius: 999px;
+      font-size: 0.73rem;
+      font-weight: 600;
+      background: var(--surface-muted);
+      border: 1px solid var(--border);
+      color: var(--text-secondary);
+      font-variant-numeric: tabular-nums;
     }
-    .chip.good { color: var(--green); }
-    .chip.warn { color: var(--amber); }
-    .chip.bad { color: var(--red); }
+    .chip.good { background: var(--green-soft); color: var(--green); border-color: transparent; }
+    .chip.warn { background: var(--amber-soft); color: var(--amber); border-color: transparent; }
+    .chip.bad { background: var(--red-soft); color: var(--red); border-color: transparent; }
 
-    /* Inputs & Buttons */
+    /* Controls */
     select, input[type="text"] {
       width: 100%;
-      background: var(--glass-subtle);
+      background: var(--surface-muted);
       color: var(--text);
-      border: 1px solid var(--stroke);
+      border: 1px solid var(--border);
       border-radius: 12px;
-      padding: 0.58rem 0.8rem;
+      padding: 0.58rem 0.85rem;
       font-size: 0.84rem;
       font-family: inherit;
       outline: none;
+      transition: border-color 0.2s ease, box-shadow 0.2s ease;
     }
-    select:focus, input[type="text"]:focus { border-color: var(--accent); }
+    select:focus, input[type="text"]:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px var(--accent-soft);
+    }
 
     .btn {
-      border: none; border-radius: 999px;
-      padding: 0.6rem 1.2rem;
-      font-size: 0.85rem; font-weight: 600; font-family: inherit;
-      cursor: pointer; display: inline-flex; align-items: center; gap: 0.45rem;
-      transition: transform 0.16s ease, box-shadow 0.2s ease, opacity 0.2s ease;
+      border: none;
+      border-radius: 999px;
+      padding: 0.58rem 1.2rem;
+      font-size: 0.84rem;
+      font-weight: 600;
+      font-family: inherit;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.45rem;
+      transition: transform 0.16s cubic-bezier(0.16, 1, 0.3, 1), background 0.2s ease, opacity 0.2s ease, box-shadow 0.2s ease;
     }
-    .btn:active { transform: scale(0.97); }
-    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .btn:active:not(:disabled) { transform: scale(0.97); }
+    .btn:disabled { opacity: 0.42; cursor: not-allowed; }
     .btn-primary {
-      background: var(--accent); color: #fff;
-      box-shadow: 0 6px 18px var(--accent-glow);
+      background: var(--accent);
+      color: #ffffff;
+      box-shadow: 0 4px 14px color-mix(in srgb, var(--accent) 32%, transparent);
     }
-    .btn-glass {
-      background: var(--glass-subtle); color: var(--text);
-      border: 1px solid var(--stroke);
+    .btn-primary:hover:not(:disabled) { background: var(--accent-hover); }
+    .btn-secondary {
+      background: var(--surface-muted);
+      color: var(--text);
+      border: 1px solid var(--border);
     }
+    .btn-secondary:hover:not(:disabled) { border-color: var(--border-strong); }
     .btn-green {
-      background: var(--green); color: #fff;
-      box-shadow: 0 6px 18px rgba(48, 209, 88, 0.28);
+      background: var(--green);
+      color: #ffffff;
+      box-shadow: 0 4px 14px color-mix(in srgb, var(--green) 32%, transparent);
     }
+    .btn-sm { padding: 0.34rem 0.78rem; font-size: 0.75rem; }
 
-    /* iOS Stacked Storage Bar */
+    /* Stacked Apple Storage Bar */
     .split-bar {
-      height: 14px; border-radius: 999px; background: var(--ring-track);
-      overflow: hidden; display: flex; margin: 0.85rem 0 0.65rem;
+      height: 12px;
+      border-radius: 999px;
+      background: var(--track);
+      overflow: hidden;
+      display: flex;
+      gap: 2px;
+      margin: 0.65rem 0 0.75rem;
     }
-    .split-seg { height: 100%; transition: width 0.65s cubic-bezier(0.22, 1, 0.36, 1); }
-    .legend { display: flex; flex-wrap: wrap; gap: 1rem; font-size: 0.78rem; color: var(--muted); }
-    .dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; margin-right: 0.35rem; }
+    .split-seg {
+      height: 100%;
+      border-radius: 999px;
+      transition: width 0.7s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    .legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.9rem;
+      font-size: 0.78rem;
+      color: var(--text-secondary);
+      font-variant-numeric: tabular-nums;
+    }
+    .legend span[data-quick] { cursor: pointer; transition: color 0.15s ease; }
+    .legend span[data-quick]:hover { color: var(--text); }
+    .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; margin-right: 0.35rem; }
 
-    /* Year pills */
-    .year-pills { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0.9rem 0; }
+    /* Year Pills */
+    .year-pills { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0.95rem 0; }
     .year-pill {
-      padding: 0.42rem 0.8rem; border-radius: 14px;
-      background: var(--glass-subtle); border: 1px solid var(--stroke);
-      cursor: pointer; font-size: 0.78rem; font-weight: 600;
-      transition: all 0.18s ease;
+      padding: 0.45rem 0.9rem;
+      border-radius: 14px;
+      background: var(--surface-muted);
+      border: 1px solid var(--border);
+      color: var(--text);
+      cursor: pointer;
+      font-size: 0.8rem;
+      font-weight: 650;
+      font-family: inherit;
+      text-align: left;
+      transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
     }
+    .year-pill:hover { border-color: var(--accent); }
     .year-pill.selected {
-      background: var(--accent); color: #fff; border-color: var(--accent);
-      box-shadow: 0 4px 12px var(--accent-glow);
+      background: var(--accent);
+      color: #ffffff;
+      border-color: var(--accent);
+      box-shadow: 0 6px 16px color-mix(in srgb, var(--accent) 30%, transparent);
     }
-    .year-pill span { display: block; font-size: 0.68rem; opacity: 0.8; font-weight: 500; }
+    .year-pill span { display: block; font-size: 0.69rem; opacity: 0.82; font-weight: 500; margin-top: 1px; }
 
-    /* Capacity fit meter */
     .fit-box {
-      margin-top: 0.9rem; padding: 0.85rem 1rem; border-radius: 16px;
-      background: var(--glass-subtle); border: 1px solid var(--stroke);
-      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.75rem;
+      margin-top: 0.85rem;
+      padding: 0.9rem 1.05rem;
+      border-radius: 16px;
+      background: var(--surface-muted);
+      border: 1px solid var(--border);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
     }
 
-    .tree-preview {
-      font-family: ui-monospace, "SF Mono", Menlo, monospace;
-      font-size: 0.75rem; color: var(--muted);
-      background: var(--glass-subtle); border: 1px solid var(--stroke);
-      border-radius: 14px; padding: 0.75rem 0.95rem; margin-top: 0.85rem;
-      max-height: 150px; overflow: auto;
-    }
+    /* Preview & Folder Tree */
     .preview-bar {
-      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
-      gap: 0.6rem; margin-top: 1rem; padding-top: 0.9rem; border-top: 1px solid var(--stroke);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.6rem;
+      margin-top: 1.05rem;
+      padding-top: 0.95rem;
+      border-top: 1px solid var(--border);
     }
     .folder-tree {
-      margin-top: 0.75rem; max-height: 290px; overflow: auto;
-      display: flex; flex-direction: column; gap: 0.45rem;
+      margin-top: 0.75rem;
+      max-height: 290px;
+      overflow: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 0.45rem;
     }
     .folder-tree details {
-      background: var(--glass-subtle); border: 1px solid var(--stroke);
-      border-radius: 14px; padding: 0.45rem 0.75rem;
+      background: var(--surface-muted);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 0.5rem 0.8rem;
     }
     .folder-tree summary {
-      cursor: pointer; font-size: 0.82rem; font-weight: 600;
-      display: flex; justify-content: space-between; align-items: center; list-style: none;
+      cursor: pointer;
+      font-size: 0.82rem;
+      font-weight: 600;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      list-style: none;
     }
     .folder-tree summary::-webkit-details-marker { display: none; }
     .day-row {
-      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
-      gap: 0.45rem; padding: 0.4rem 0.25rem; border-top: 1px solid var(--stroke);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.45rem;
+      padding: 0.45rem 0.25rem;
+      border-top: 1px solid var(--border);
       font-size: 0.78rem;
     }
     .cat-btn {
-      border: 1px solid var(--stroke); background: var(--glass);
-      color: var(--text); border-radius: 999px; padding: 0.2rem 0.58rem;
-      font-size: 0.72rem; font-weight: 600; cursor: pointer;
+      border: 1px solid var(--border);
+      background: var(--surface-solid);
+      color: var(--text);
+      border-radius: 999px;
+      padding: 0.22rem 0.62rem;
+      font-size: 0.72rem;
+      font-weight: 600;
+      font-family: inherit;
+      cursor: pointer;
+      transition: all 0.16s ease;
     }
     .cat-btn:hover { border-color: var(--accent); color: var(--accent); }
+    .cat-btn.active-skip { background: var(--accent); color: #fff; border-color: var(--accent); }
+
     .photo-grid {
-      display: grid; grid-template-columns: repeat(auto-fill, minmax(138px, 1fr));
-      gap: 0.7rem; margin-top: 0.8rem;
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(142px, 1fr));
+      gap: 0.75rem;
+      margin-top: 0.85rem;
     }
     .photo-tile {
-      background: var(--glass-subtle); border: 1px solid var(--stroke);
-      border-radius: 14px; overflow: hidden; cursor: pointer;
-      transition: transform 0.16s ease, border-color 0.16s ease;
+      background: var(--surface-muted);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      overflow: hidden;
+      cursor: pointer;
+      transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.2s ease;
     }
-    .photo-tile:hover { transform: translateY(-2px); border-color: var(--accent); }
+    .photo-tile:hover { transform: translateY(-3px); border-color: var(--accent); }
     .photo-tile img {
-      width: 100%; height: 112px; object-fit: cover; display: block; background: #0f172a;
+      width: 100%;
+      height: 116px;
+      object-fit: cover;
+      display: block;
+      background: #0f172a;
     }
-    .photo-cap { padding: 0.42rem 0.55rem; font-size: 0.71rem; }
-    .photo-cap strong {
-      display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    .photo-cap { padding: 0.45rem 0.6rem; font-size: 0.72rem; }
+    .photo-cap strong { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .photo-cap span { color: var(--text-secondary); font-size: 0.67rem; }
+
+    .tree-preview {
+      font-family: ui-monospace, "SF Mono", Menlo, monospace;
+      font-size: 0.74rem;
+      color: var(--text-secondary);
+      background: var(--surface-muted);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 0.75rem 0.95rem;
+      margin-top: 0.9rem;
+      max-height: 145px;
+      overflow: auto;
+      line-height: 1.55;
     }
-    .photo-cap span { color: var(--muted); font-size: 0.67rem; }
+
+    .cleanup-range {
+      margin: 0.65rem 0 0.85rem;
+      padding: 0.65rem 0.85rem;
+      border-radius: 12px;
+      background: var(--surface-muted);
+      border: 1px solid var(--border);
+      font-size: 0.78rem;
+      color: var(--text-secondary);
+    }
+
+    /* Lightbox */
     #lightbox {
-      position: fixed; inset: 0; z-index: 90; background: rgba(2, 6, 23, 0.75);
-      backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
-      display: none; align-items: center; justify-content: center; padding: 1.25rem;
+      position: fixed;
+      inset: 0;
+      z-index: 100;
+      background: rgba(0, 0, 0, 0.72);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 1.25rem;
     }
     #lightbox.open { display: flex; }
     .lb-card {
-      background: var(--glass-strong); border: 1px solid var(--border);
-      border-radius: 22px; max-width: 560px; width: 100%; overflow: hidden;
-      box-shadow: 0 28px 60px rgba(0, 0, 0, 0.45);
+      background: var(--surface-solid);
+      border: 1px solid var(--border-strong);
+      border-radius: 22px;
+      max-width: 560px;
+      width: 100%;
+      overflow: hidden;
+      box-shadow: 0 32px 72px rgba(0, 0, 0, 0.45);
+      animation: enterSpring 0.28s cubic-bezier(0.16, 1, 0.3, 1);
     }
-    .lb-card img { width: 100%; max-height: 360px; object-fit: contain; background: #020617; display: block; }
-    .lb-body { padding: 1rem 1.2rem; font-size: 0.82rem; }
+    .lb-card img { width: 100%; max-height: 360px; object-fit: contain; background: #09090b; display: block; }
+    .lb-body { padding: 1.05rem 1.25rem; font-size: 0.82rem; }
+
     .hidden { display: none !important; }
   </style>
 </head>
 <body>
-  <div class="ambient">
-    <div class="orb o1"></div>
-    <div class="orb o2"></div>
-    <div class="orb o3"></div>
-  </div>
-
+  <div class="ambient"></div>
   <div id="popover"></div>
 
-  <header>
-    <div class="brand">
-      <div class="logo-dot">F</div>
-      <span class="brand-title">FreeMyiPhone</span>
-      <span class="live-pill"><span class="pulse"></span>100% Offline</span>
-    </div>
-    <div class="top-controls">
-      <button class="btn btn-glass" id="refreshBtn" style="padding:0.34rem 0.8rem; font-size:0.76rem;">↻ Refresh</button>
-      <div class="seg" id="themeSeg" aria-label="Appearance">
-        <button data-mode="auto" class="active">Auto</button>
-        <button data-mode="light">Light</button>
-        <button data-mode="dark">Dark</button>
+  <!-- Top Navigation -->
+  <div class="nav-wrap">
+    <header>
+      <div class="brand">
+        <!-- Refined Apple Ultramarine / Titanium FreeMyiPhone App Icon -->
+        <svg class="app-icon" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg" aria-label="FreeMyiPhone Logo">
+          <defs>
+            <linearGradient id="fmiBg" x1="6" y1="4" x2="58" y2="60" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stop-color="#0A84FF" />
+              <stop offset="55%" stop-color="#0071E3" />
+              <stop offset="100%" stop-color="#5E5CE6" />
+            </linearGradient>
+            <linearGradient id="fmiGlass" x1="12" y1="12" x2="52" y2="52" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.96" />
+              <stop offset="100%" stop-color="#DBEAFE" stop-opacity="0.82" />
+            </linearGradient>
+          </defs>
+          <rect width="64" height="64" rx="15" fill="url(#fmiBg)" />
+          <rect x="1" y="1" width="62" height="62" rx="14" stroke="white" stroke-opacity="0.22" stroke-width="1.5" />
+          <!-- Layered Photo Card -->
+          <rect x="13" y="16" width="22" height="17" rx="4" fill="white" fill-opacity="0.32" transform="rotate(-7 13 16)" />
+          <rect x="16" y="19" width="23" height="17" rx="4" fill="url(#fmiGlass)" />
+          <path d="M19 33L24 27L28 31L31.5 28L36 33H19Z" fill="#0071E3" fill-opacity="0.85" />
+          <circle cx="22.5" cy="24" r="1.8" fill="#5E5CE6" />
+          <!-- USB Flash Drive -->
+          <rect x="44" y="14" width="8" height="8" rx="1.8" fill="#E2E8F0" />
+          <rect x="42" y="21" width="12" height="22" rx="4" fill="white" fill-opacity="0.92" />
+          <path d="M48 27V37M48 27L45.5 29.5M48 27L50.5 29.5" stroke="#0071E3" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+          <!-- Sweeping Transfer Arrow -->
+          <path d="M15 41C21 49 33 50 40 44" stroke="white" stroke-width="3.2" stroke-linecap="round" />
+          <path d="M36 42.5L41.5 43.2L39.8 48.5" stroke="white" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
+        </svg>
+        <span class="brand-name">FreeMy<span>iPhone</span></span>
+        <span class="status-pill" id="modeStatusPill"><span class="status-dot"></span>100% Offline • USB</span>
       </div>
+
+      <div class="nav-actions">
+        <button class="btn btn-secondary btn-sm" id="refreshBtn">↻ Refresh</button>
+        <div class="seg" id="themeSeg" aria-label="Appearance">
+          <button data-mode="auto" class="active">Auto</button>
+          <button data-mode="light">Light</button>
+          <button data-mode="dark">Dark</button>
+        </div>
+      </div>
+    </header>
+  </div>
+
+  <!-- Minimalist Editorial Hero -->
+  <section class="hero-banner">
+    <div>
+      <h1>Reclaim your <span>iPhone storage</span>, locally.</h1>
+      <p>Direct USB streaming to Pen Drive or MacBook • 5-bucket daily sorting • Single-pass SHA-256 verified.</p>
     </div>
-  </header>
+  </section>
+
+  <!-- Shown automatically when hosted statically on Vercel -->
+  <div class="demo-banner hidden" id="cloudDemoBanner">
+    <div class="demo-banner-inner">
+      <div>
+        <strong>Interactive Cloud Demo</strong> — Running with a simulated iPhone 16 (256 GB) &amp; SanDisk 128 GB USB 3.2 drive. Clone <code>Meet-Singh-07/FreeMyiPhone</code> and run <code>uv run freemyiphone serve</code> on macOS for real USB hardware access.
+      </div>
+      <span class="chip good">Vercel Live Preview</span>
+    </div>
+  </div>
 
   <main>
-    <!-- STEP 1: DEVICES & HEALTH -->
-    <div class="grid-2">
-      <!-- iPhone Card -->
-      <section class="glass-card">
+    <!-- ROW 1: DEVICES & DESTINATION -->
+    <div class="bento-2">
+      <!-- Card 1: iPhone Health -->
+      <section class="bento-card">
         <div class="card-head">
-          <div class="step-title">
-            <span class="step-num">1</span>
+          <div class="card-title">
+            <span class="step-badge">1</span>
             <span>iPhone Health</span>
-            <button class="info-btn" data-tip="Reads your USB-connected iPhone via Apple ImageCaptureCore & usbmuxd. When free space drops below 15% (~38 GB on 256 GB), iOS slows down due to swap/cache pressure.">i</button>
+            <button class="info-btn" data-tip="Reads your USB-connected iPhone over Apple usbmuxd. Keeping at least 15% (~38 GB on 256 GB) free prevents iOS swap lag, app reloads, and camera stutter.">i</button>
           </div>
           <div class="seg" id="sourceSeg">
             <button data-src="iphone_usb" class="active">USB iPhone</button>
@@ -444,9 +772,9 @@
           </div>
         </div>
 
-        <div id="customFolderRow" class="hidden" style="margin-bottom:0.8rem; display:flex; gap:0.45rem;">
+        <div id="customFolderRow" class="hidden" style="margin-bottom:0.85rem; display:flex; gap:0.45rem;">
           <input type="text" id="customFolderInput" placeholder="/Users/you/Desktop/Photos" />
-          <button class="btn btn-primary" id="applyFolderBtn" style="padding:0.45rem 0.9rem;">Load</button>
+          <button class="btn btn-primary btn-sm" id="applyFolderBtn">Load</button>
         </div>
 
         <div class="device-hero">
@@ -460,21 +788,21 @@
               <small>USED</small>
             </div>
           </div>
-          <div class="hero-meta">
-            <h2 id="iphoneName">Checking USB…</h2>
-            <div class="hero-sub" id="iphoneSub">Connect iPhone & tap Trust</div>
+          <div>
+            <div class="metric-head" id="iphoneName">Detecting USB…</div>
+            <div class="metric-sub" id="iphoneSub">Connect iPhone &amp; tap Trust</div>
             <div class="chips" id="iphoneChips"></div>
           </div>
         </div>
       </section>
 
-      <!-- Destination Card -->
-      <section class="glass-card">
+      <!-- Card 2: Destination Vault -->
+      <section class="bento-card">
         <div class="card-head">
-          <div class="step-title">
-            <span class="step-num">2</span>
+          <div class="card-title">
+            <span class="step-badge">2</span>
             <span>Destination Vault</span>
-            <button class="info-btn" data-tip="Stream directly onto your USB Pen Drive (zero MacBook SSD wasted!) or choose a MacBook folder. Organizes into Year / Year-Month / Year-Day / {Photos, Videos, LivePhotos}.">i</button>
+            <button class="info-btn" data-tip="Streams straight onto your USB 3.2 Pen Drive (zero MacBook SSD wasted) into FreeMyiPhone_Archive/YYYY/YYYY-MM/YYYY-MM-DD/{Photos, Screenshots, Videos, LivePhotos, Downloads_Other}.">i</button>
           </div>
           <div class="seg" id="destKindSeg">
             <button data-dk="pendrive" class="active">Pen Drive</button>
@@ -489,7 +817,7 @@
           <input type="text" id="macbookPathInput" />
         </div>
 
-        <div class="device-hero" style="margin-top:0.85rem; margin-bottom:0.2rem;">
+        <div class="device-hero" style="margin-top:0.9rem; margin-bottom:0.15rem;">
           <div class="ring-wrap">
             <svg viewBox="0 0 100 100">
               <circle class="ring-track" cx="50" cy="50" r="40"></circle>
@@ -500,25 +828,25 @@
               <small>FREE</small>
             </div>
           </div>
-          <div class="hero-meta" style="flex:1;">
-            <h2 id="driveTitle">Select Drive</h2>
-            <div class="hero-sub" id="driveSub">—</div>
+          <div style="flex:1; min-width:0;">
+            <div class="metric-head" id="driveTitle" style="white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">Select Drive</div>
+            <div class="metric-sub" id="driveSub" style="white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">—</div>
             <div class="chips" id="driveChips"></div>
           </div>
-          <button class="btn btn-glass" id="speedTestBtn" title="Benchmark real USB write speed">⚡ Speed</button>
+          <button class="btn btn-secondary btn-sm" id="speedTestBtn" title="Benchmark USB write speed">⚡ Speed</button>
         </div>
       </section>
     </div>
 
-    <!-- STEP 2: STORAGE X-RAY & FIT-TO-128GB PLANNER -->
-    <section class="glass-card">
+    <!-- ROW 2: STORAGE X-RAY, FILTERS & PREVIEW -->
+    <section class="bento-card">
       <div class="card-head">
-        <div class="step-title">
-          <span class="step-num">3</span>
-          <span>Storage X-Ray & Fit-to-Drive</span>
-          <button class="info-btn" data-tip="Separates Photos, real 4K/HD Videos, and 2-sec Live Photo clips. Use Auto-Fit when offloading a 256 GB iPhone onto a 128 GB Pen Drive so it never overflows.">i</button>
+        <div class="card-title">
+          <span class="step-badge">3</span>
+          <span>Storage X-Ray &amp; Smart Selection</span>
+          <button class="info-btn" data-tip="Automatically separates Photos, Screenshots, Videos, Live Photo clips, and Downloads. Use Skip toggles or Day checkboxes to offload exactly what you want.">i</button>
         </div>
-        <div style="display:flex; gap:0.5rem; align-items:center;">
+        <div style="display:flex; gap:0.5rem; align-items:center; flex-wrap:wrap;">
           <div class="seg" id="filterSeg">
             <button data-fm="auto_fit" class="active">Auto-Fit</button>
             <button data-fm="everything">All</button>
@@ -527,33 +855,33 @@
             <button data-fm="videos_only">Videos</button>
             <button data-fm="years">By Year</button>
           </div>
-          <button class="btn btn-primary" id="scanBtn">Scan Media</button>
+          <button class="btn btn-primary btn-sm" id="scanBtn">Scan Media</button>
         </div>
       </div>
 
-      <div id="xrayEmpty" style="color:var(--muted); font-size:0.85rem; padding:0.4rem 0;">
-        Click <strong>Scan Media</strong> (or switch to <strong>Demo 16</strong> above) to inspect your photo & video timeline.
+      <div id="xrayEmpty" style="color:var(--text-secondary); font-size:0.86rem; padding:0.35rem 0;">
+        Click <strong>Scan Media</strong> to inspect your iPhone's complete photo &amp; video breakdown.
       </div>
 
       <div id="xrayContent" class="hidden">
         <div class="split-bar">
           <div class="split-seg" id="barPhotos" style="background:var(--accent); width:0%"></div>
           <div class="split-seg" id="barScreenshots" style="background:var(--amber); width:0%"></div>
-          <div class="split-seg" id="barVideos" style="background:var(--purple); width:0%"></div>
-          <div class="split-seg" id="barLive" style="background:var(--teal); width:0%"></div>
-          <div class="split-seg" id="barDownloads" style="background:#f472b6; width:0%"></div>
+          <div class="split-seg" id="barVideos" style="background:var(--indigo); width:0%"></div>
+          <div class="split-seg" id="barLive" style="background:var(--mint); width:0%"></div>
+          <div class="split-seg" id="barDownloads" style="background:var(--pink); width:0%"></div>
         </div>
         <div class="legend" id="xrayLegend"></div>
 
         <!-- Skip Toggles & Folder Depth -->
-        <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:0.55rem; margin-top:0.85rem;">
+        <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:0.6rem; margin-top:0.9rem;">
           <div class="chips" style="margin-top:0;" id="skipChips">
             <button class="cat-btn" data-skip="Screenshots">Skip Screenshots</button>
             <button class="cat-btn" data-skip="LivePhotos">Skip Live Photo Clips</button>
             <button class="cat-btn" data-skip="Downloads_Other">Skip Downloads/Other</button>
           </div>
-          <div style="display:flex; align-items:center; gap:0.4rem;">
-            <span style="font-size:0.74rem; color:var(--muted);">Folders:</span>
+          <div style="display:flex; align-items:center; gap:0.45rem;">
+            <span style="font-size:0.74rem; color:var(--text-secondary); font-weight:500;">Folders:</span>
             <div class="seg" id="depthSeg">
               <button data-depth="year_month_day" class="active">Y/M/D</button>
               <button data-depth="year_month">Y/M</button>
@@ -566,61 +894,47 @@
 
         <div class="fit-box">
           <div>
-            <div style="font-weight:650; font-size:0.9rem;" id="planHeadline">Calculating slice…</div>
-            <div style="font-size:0.77rem; color:var(--muted);" id="planSub">—</div>
+            <div style="font-weight:650; font-size:0.92rem; font-variant-numeric:tabular-nums;" id="planHeadline">Calculating…</div>
+            <div style="font-size:0.78rem; color:var(--text-secondary);" id="planSub">—</div>
           </div>
           <span class="chip good" id="planFitBadge">Fits Drive ✓</span>
         </div>
 
-        <!-- LIVE FOLDER & PHOTO PREVIEW -->
+        <!-- Live Folder & Photo Preview -->
         <div class="preview-bar">
-          <div style="display:flex; align-items:center; gap:0.5rem;">
+          <div style="display:flex; align-items:center; gap:0.5rem; flex-wrap:wrap;">
             <div class="seg" id="previewTabSeg">
-              <button data-pt="folders" class="active">📁 Folder Preview</button>
-              <button data-pt="photos">🖼 Photo & Video Preview</button>
+              <button data-pt="folders" class="active">Folder Preview</button>
+              <button data-pt="photos">Photo &amp; Video Grid</button>
             </div>
             <span class="chip hidden" id="activeFolderChip" style="cursor:pointer;"></span>
           </div>
-          <span style="font-size:0.76rem; color:var(--muted);" id="previewCountLabel"></span>
+          <span style="font-size:0.76rem; color:var(--text-secondary);" id="previewCountLabel"></span>
         </div>
 
         <div id="folderTreeBox" class="folder-tree"></div>
         <div id="photoGridWrap" class="hidden">
           <div id="photoGridBox" class="photo-grid"></div>
-          <div style="text-align:center; margin-top:0.8rem;">
-            <button class="btn btn-glass hidden" id="loadMoreBtn">Load More Photos</button>
+          <div style="text-align:center; margin-top:0.85rem;">
+            <button class="btn btn-secondary btn-sm hidden" id="loadMoreBtn">Load More</button>
           </div>
         </div>
       </div>
     </section>
 
-    <div id="lightbox">
-      <div class="lb-card">
-        <img id="lbImg" src="" alt="" />
-        <div class="lb-body">
-          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.45rem;">
-            <strong id="lbName"></strong>
-            <button class="btn btn-glass" id="lbCloseBtn" style="padding:0.25rem 0.7rem; font-size:0.74rem;">Close</button>
-          </div>
-          <div style="color:var(--muted); font-size:0.75rem; word-break:break-all;" id="lbPath"></div>
-          <div class="chips" id="lbMeta" style="margin-top:0.55rem;"></div>
-        </div>
-      </div>
-    </div>
-
-    <!-- STEP 3 & 4: VERIFIED OFFLOAD & SAFE CLEANUP -->
-    <div class="grid-2">
-      <!-- Offload Card -->
-      <section class="glass-card">
+    <!-- ROW 3: OFFLOAD & SAFE CLEANUP -->
+    <div class="bento-2">
+      <!-- Card 4: Direct Offload -->
+      <section class="bento-card">
         <div class="card-head">
-          <div class="step-title">
-            <span class="step-num">4</span>
-            <span>Direct SHA-256 Offload</span>
-            <button class="info-btn" data-tip="Streams files directly to YYYY / YYYY-MM / YYYY-MM-DD / {Photos, Videos, LivePhotos}. Every file is read back from the Pen Drive and verified with SHA-256. Safe to unplug & resume.">i</button>
+          <div class="card-title">
+            <span class="step-badge">4</span>
+            <span>Verified USB Offload</span>
+            <button class="info-btn" data-tip="Streams 4 MiB chunks with single-pass SHA-256 hashing, 30s USB timeout, and automatic macOS caffeinate keep-awake. Originals on iPhone remain untouched.">i</button>
           </div>
           <div style="display:flex; gap:0.4rem;">
-            <button class="btn btn-glass" id="resortVaultBtn" style="padding:0.35rem 0.72rem; font-size:0.75rem;" title="Move already-copied PNG screenshots & downloads into their own folders on drive">↻ Re-Sort Drive</button>
-            <button class="btn btn-glass" id="verifyVaultBtn" style="padding:0.35rem 0.78rem; font-size:0.75rem;">✓ Check Drive</button>
+            <button class="btn btn-secondary btn-sm" id="resortVaultBtn" title="Split already-copied PNG screenshots & downloads into dedicated folders">↻ Re-Sort</button>
+            <button class="btn btn-secondary btn-sm" id="verifyVaultBtn">✓ Check Drive</button>
           </div>
         </div>
 
@@ -635,12 +949,12 @@
               <small>SHA-256</small>
             </div>
           </div>
-          <div class="hero-meta" style="flex:1;">
-            <h2 id="transferStatus">Ready to Offload</h2>
-            <div class="hero-sub" id="transferFile">Originals on iPhone stay untouched during copy</div>
-            <div style="margin-top:0.75rem; display:flex; gap:0.5rem; flex-wrap:wrap;">
-              <button class="btn btn-primary" id="startOffloadBtn" disabled>Offload & Verify</button>
-              <button class="btn btn-glass hidden" id="stopOffloadBtn" style="color:var(--red);">■ Stop</button>
+          <div style="flex:1; min-width:0;">
+            <div class="metric-head" id="transferStatus">Ready to Offload</div>
+            <div class="metric-sub" id="transferFile" style="word-break:break-word;">Originals stay untouched during copy</div>
+            <div style="margin-top:0.8rem; display:flex; gap:0.5rem; flex-wrap:wrap;">
+              <button class="btn btn-primary" id="startOffloadBtn" disabled>Offload &amp; Verify</button>
+              <button class="btn btn-secondary hidden" id="stopOffloadBtn" style="color:var(--red);">■ Stop</button>
             </div>
           </div>
         </div>
@@ -648,33 +962,33 @@
         <div class="tree-preview hidden" id="treePreview"></div>
       </section>
 
-      <!-- Safe Cleanup Card -->
-      <section class="glass-card">
+      <!-- Card 5: Safe Cleanup -->
+      <section class="bento-card">
         <div class="card-head">
-          <div class="step-title">
-            <span class="step-num">5</span>
+          <div class="card-title">
+            <span class="step-badge">5</span>
             <span>Safe iPhone Cleanup</span>
-            <button class="info-btn" data-tip="Strictly locked to files proven intact + SHA-256 verified on the currently plugged-in drive. Sends items to iPhone 'Recently Deleted' so you can double-check before tapping Delete All.">i</button>
+            <button class="info-btn" data-tip="Strictly locked to files proven intact + SHA-256 verified on your mounted drive. Shows exact verified date range so you can safely clear them via iPhone Recently Deleted.">i</button>
           </div>
           <span class="chip" id="cleanupLockBadge">Locked until verified</span>
         </div>
 
-        <div style="margin: 0.4rem 0 0.9rem;">
-          <div style="font-size:1.35rem; font-weight:700;" id="cleanupHeadline">0 Verified Files</div>
-          <div style="font-size:0.8rem; color:var(--muted); margin-top:0.2rem;" id="cleanupSub">
-            Complete a verified offload first to unlock safe iPhone cleanup.
-          </div>
-        </div>
+        <div class="metric-head" id="cleanupHeadline">0 Verified Files</div>
+        <div class="metric-sub" id="cleanupSub">Complete a verified offload first to unlock safe cleanup.</div>
 
-        <label id="icloudConfirmRow" class="hidden" style="display:flex; align-items:center; gap:0.5rem; font-size:0.78rem; color:var(--amber); margin-bottom:0.8rem;">
-          <input type="checkbox" id="icloudCheck" />
-          <span>iCloud Photos is ON — I understand deleting also removes from iCloud (Pen Drive copy stays safe).</span>
+        <div class="cleanup-range hidden" id="cleanupRangeBox"></div>
+
+        <label id="icloudConfirmRow" class="hidden" style="display:flex; align-items:flex-start; gap:0.5rem; font-size:0.78rem; color:var(--amber); margin:0.7rem 0;">
+          <input type="checkbox" id="icloudCheck" style="margin-top:2px;" />
+          <span>iCloud Photos is ON — deleting removes from iCloud across Apple devices (Pen Drive copy stays safe).</span>
         </label>
 
-        <button class="btn btn-green" id="cleanupBtn" disabled>Move Verified to Recently Deleted</button>
+        <div style="margin-top:0.85rem;">
+          <button class="btn btn-green" id="cleanupBtn" disabled>Move Verified to Recently Deleted</button>
+        </div>
 
-        <div class="chips" style="margin-top:1rem;">
-          <span class="chip">1. Check Recently Deleted</span>
+        <div class="chips" style="margin-top:0.95rem;">
+          <span class="chip">1. Review Recently Deleted</span>
           <span class="chip">2. Tap Delete All</span>
           <span class="chip">3. Keep &gt;15% Free</span>
         </div>
@@ -682,8 +996,24 @@
     </div>
   </main>
 
+  <!-- Lightbox Modal -->
+  <div id="lightbox">
+    <div class="lb-card">
+      <img id="lbImg" src="" alt="" />
+      <div class="lb-body">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.45rem;">
+          <strong id="lbName"></strong>
+          <button class="btn btn-secondary btn-sm" id="lbCloseBtn">Close</button>
+        </div>
+        <div style="color:var(--text-secondary); font-size:0.75rem; word-break:break-all;" id="lbPath"></div>
+        <div class="chips" id="lbMeta" style="margin-top:0.55rem;"></div>
+      </div>
+    </div>
+  </div>
+
   <script>
     const CIRC = 251.2;
+    let CLOUD_DEMO = false;
     let state = {
       overview: null,
       destKind: "pendrive",
@@ -700,6 +1030,8 @@
       previewCat: null,
       previewOffset: 0,
       previewTotal: 0,
+      cloudItems: [],
+      cloudVerified: 0,
     };
 
     const fmtBytes = (b) => {
@@ -719,43 +1051,81 @@
     /* Theme Switcher (Auto | Light | Dark) */
     const mediaDark = window.matchMedia("(prefers-color-scheme: dark)");
     function applyTheme(mode) {
-      localStorage.setItem("ll_theme", mode);
-      document.querySelectorAll("#themeSeg button").forEach((b) => b.classList.toggle("active", b.dataset.mode === mode));
+      localStorage.setItem("fmi_theme", mode);
+      document.querySelectorAll("#themeSeg button").forEach((b) =>
+        b.classList.toggle("active", b.dataset.mode === mode)
+      );
       const isDark = mode === "dark" || (mode === "auto" && mediaDark.matches);
       document.documentElement.classList.toggle("dark", isDark);
     }
     mediaDark.addEventListener("change", () => {
-      if ((localStorage.getItem("ll_theme") || "auto") === "auto") applyTheme("auto");
+      if ((localStorage.getItem("fmi_theme") || "auto") === "auto") applyTheme("auto");
     });
-    document.querySelectorAll("#themeSeg button").forEach((btn) => {
-      btn.addEventListener("click", () => applyTheme(btn.dataset.mode));
-    });
-    applyTheme(localStorage.getItem("ll_theme") || "auto");
+    document.querySelectorAll("#themeSeg button").forEach((btn) =>
+      btn.addEventListener("click", () => applyTheme(btn.dataset.mode))
+    );
+    applyTheme(localStorage.getItem("fmi_theme") || "auto");
 
-    /* Floating Glass (i) Popovers */
+    /* Floating (i) Popovers */
     const pop = document.getElementById("popover");
     document.addEventListener("click", (e) => {
       const btn = e.target.closest(".info-btn");
-      if (!btn) {
-        pop.classList.remove("open");
-        return;
-      }
+      if (!btn) { pop.classList.remove("open"); return; }
       e.stopPropagation();
       pop.textContent = btn.dataset.tip;
       const r = btn.getBoundingClientRect();
-      pop.style.top = Math.min(window.innerHeight - 130, r.bottom + 10) + "px";
-      pop.style.left = Math.max(14, Math.min(window.innerWidth - 305, r.left - 120)) + "px";
+      pop.style.top = Math.min(window.innerHeight - 135, r.bottom + 10) + "px";
+      pop.style.left = Math.max(14, Math.min(window.innerWidth - 315, r.left - 120)) + "px";
       pop.classList.add("open");
     });
+
+    /* Built-in Interactive Cloud Demo Engine (for Vercel static resume hosting) */
+    function initCloudDemoData() {
+      CLOUD_DEMO = true;
+      document.getElementById("cloudDemoBanner").classList.remove("hidden");
+      document.getElementById("modeStatusPill").innerHTML = `<span class="status-dot"></span>Interactive Demo`;
+      const makeSvg = (title, sub, col) =>
+        "data:image/svg+xml;utf8," + encodeURIComponent(
+          `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 240"><rect width="320" height="240" fill="#0f172a"/><rect x="78" y="54" width="164" height="78" rx="16" fill="#1e293b" stroke="${col}" stroke-width="2.5"/><text x="160" y="100" fill="${col}" font-family="-apple-system,sans-serif" font-size="22" font-weight="700" text-anchor="middle">${title}</text><text x="160" y="164" fill="#cbd5e1" font-family="-apple-system,sans-serif" font-size="13" font-weight="600" text-anchor="middle">${sub}</text></svg>`
+        );
+      state.cloudItems = [
+        { item_id: "c1", name: "IMG_4021.HEIC", category: "Photos", size_bytes: 3400000, date: "2025-10-09", year: 2025, thumb_url: makeSvg("HEIC", "24 MP • iPhone 16", "#0a84ff") },
+        { item_id: "c2", name: "IMG_4021.MOV", category: "LivePhotos", size_bytes: 4200000, date: "2025-10-09", year: 2025, thumb_url: makeSvg("LIVE", "2.4s Motion Clip", "#64d2ff") },
+        { item_id: "c3", name: "IMG_4188.PNG", category: "Screenshots", size_bytes: 2100000, date: "2025-10-27", year: 2025, thumb_url: makeSvg("PNG", "iPhone Screenshot", "#ff9f0a") },
+        { item_id: "c4", name: "IMG_5498.MOV", category: "Videos", size_bytes: 95500000, date: "2025-12-13", year: 2025, thumb_url: makeSvg("4K MOV", "95.5 MB • 60fps", "#5e5ce6") },
+        { item_id: "c5", name: "IMG_5996.MOV", category: "Videos", size_bytes: 2535400000, date: "2025-12-17", year: 2025, thumb_url: makeSvg("4K MOV", "2.54 GB • ProRes", "#5e5ce6") },
+        { item_id: "c6", name: "IMG_6128.HEIC", category: "Photos", size_bytes: 2900000, date: "2025-12-27", year: 2025, thumb_url: makeSvg("HEIC", "Portrait • iPhone 16", "#0a84ff") },
+        { item_id: "c7", name: "VID-20260115-WA001.MP4", category: "Downloads_Other", size_bytes: 18400000, date: "2026-01-15", year: 2026, thumb_url: makeSvg("MP4", "WhatsApp Video", "#ff375f") },
+        { item_id: "c8", name: "IMG_7210.HEIC", category: "Photos", size_bytes: 3800000, date: "2026-02-14", year: 2026, thumb_url: makeSvg("HEIC", "48 MP • iPhone 16", "#0a84ff") },
+      ];
+      const gb = 1024 ** 3;
+      renderOverview({
+        source_mode: "demo",
+        iphone: {
+          connected: true, name: "iPhone 16 (256 GB)", speed_status: "Storage Choked — Slowdown Active",
+          free_pct: 0.4, total_bytes: 256 * gb, free_bytes: Math.round(0.9 * gb),
+          is_storage_choked: true, battery_level: 84, battery_health_pct: 96,
+          icloud_photos_enabled: false, macbook_free_bytes: 192 * gb,
+        },
+        pendrives: [{
+          name: "SANDISK_USB (USB 3.2)", archive_path: "/Volumes/SANDISK_USB/FreeMyiPhone_Archive",
+          filesystem: "ExFAT", total_bytes: 123 * gb, free_bytes: 118 * gb, used_bytes: 5 * gb,
+          fat32_warning: false, write_speed_mbps: 68.4,
+        }],
+        macbook: {
+          name: "MacBook Folder", archive_path: "~/Pictures/FreeMyiPhone_Archive",
+          filesystem: "APFS", total_bytes: 494 * gb, free_bytes: 192 * gb, used_bytes: 302 * gb,
+          fat32_warning: false, write_speed_mbps: 2400,
+        },
+      });
+      runXRay();
+    }
 
     function currentDest() {
       if (!state.overview) return null;
       if (state.destKind === "macbook") {
         const custom = document.getElementById("macbookPathInput").value.trim();
-        return {
-          ...state.overview.macbook,
-          archive_path: custom || state.overview.macbook.archive_path,
-        };
+        return { ...state.overview.macbook, archive_path: custom || state.overview.macbook.archive_path };
       }
       const idx = Number(document.getElementById("pendriveSelect").value || 0);
       return state.overview.pendrives[idx] || null;
@@ -788,7 +1158,6 @@
       document.getElementById("iphoneChips").innerHTML = chips.join("");
       document.getElementById("icloudConfirmRow").classList.toggle("hidden", !ip.icloud_photos_enabled);
 
-      // Pen Drives
       const sel = document.getElementById("pendriveSelect");
       if (!data.pendrives.length) {
         sel.innerHTML = `<option value="">No USB Pen Drive plugged in (switch to MacBook or Demo 16)</option>`;
@@ -810,7 +1179,7 @@
 
       if (!d) {
         document.getElementById("driveTitle").textContent = "No Pen Drive";
-        document.getElementById("driveSub").textContent = "Plug in USB drive or select MacBook";
+        document.getElementById("driveSub").textContent = "Plug in USB 3.2 drive or select MacBook";
         document.getElementById("driveFreeLabel").textContent = "—";
         document.getElementById("driveChips").innerHTML = "";
         setRing(document.getElementById("driveRing"), 0);
@@ -823,22 +1192,28 @@
       setRing(document.getElementById("driveRing"), usedPct, d.fat32_warning ? "var(--amber)" : "var(--accent)");
 
       const dChips = [
-        `<span class="chip ${d.fat32_warning ? 'warn' : 'good'}">${d.filesystem}${d.fat32_warning ? ' (>4GB limit! Use ExFAT)' : ' ✓'}</span>`,
+        `<span class="chip ${d.fat32_warning ? 'warn' : 'good'}">${d.filesystem}${d.fat32_warning ? ' (>4GB limit • Use ExFAT)' : ' ✓'}</span>`,
       ];
       if (d.write_speed_mbps) dChips.push(`<span class="chip good">⚡ ${d.write_speed_mbps} MB/s</span>`);
       document.getElementById("driveChips").innerHTML = dChips.join("");
 
       if (state.xray) updatePlan();
-      refreshVaultStatus();
+      if (!CLOUD_DEMO) refreshVaultStatus();
     }
 
     async function loadOverview() {
-      const res = await fetch("/api/overview");
-      renderOverview(await res.json());
+      try {
+        const res = await fetch("/api/overview");
+        if (!res.ok) throw new Error("no backend");
+        renderOverview(await res.json());
+      } catch {
+        initCloudDemoData();
+      }
     }
 
     document.querySelectorAll("#sourceSeg button").forEach((btn) => {
       btn.addEventListener("click", async () => {
+        if (CLOUD_DEMO) return;
         const mode = btn.dataset.src;
         if (mode === "local_folder") {
           document.querySelectorAll("#sourceSeg button").forEach((b) => b.classList.toggle("active", b === btn));
@@ -859,16 +1234,14 @@
     });
 
     document.getElementById("applyFolderBtn").addEventListener("click", async () => {
+      if (CLOUD_DEMO) return;
       const folder_path = document.getElementById("customFolderInput").value.trim();
       const res = await fetch("/api/source", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ mode: "local_folder", folder_path }),
       });
-      if (!res.ok) {
-        alert((await res.json()).detail || "Folder error");
-        return;
-      }
+      if (!res.ok) { alert((await res.json()).detail || "Folder error"); return; }
       renderOverview(await res.json());
       runXRay();
     });
@@ -886,30 +1259,66 @@
       const d = currentDest();
       if (!d) return;
       const btn = document.getElementById("speedTestBtn");
-      btn.textContent = "Testing…";
+      btn.innerHTML = `<span class="spinner"></span> Testing`;
       btn.disabled = true;
+      if (CLOUD_DEMO) {
+        await new Promise((r) => setTimeout(r, 700));
+        d.write_speed_mbps = state.destKind === "macbook" ? 2450 : 72.6;
+        renderDestinationCard();
+        btn.innerHTML = "⚡ Speed";
+        btn.disabled = false;
+        return;
+      }
       const res = await fetch("/api/speedtest", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ archive_path: d.archive_path }),
       });
-      btn.textContent = "⚡ Speed";
+      btn.innerHTML = "⚡ Speed";
       btn.disabled = false;
       if (res.ok) await loadOverview();
     });
 
+    function computeCloudXRay() {
+      const items = state.cloudItems;
+      const sumCat = (cat) => items.filter((i) => i.category === cat);
+      const bytesOf = (arr) => arr.reduce((a, b) => a + b.size_bytes, 0);
+      const yrs = {};
+      items.forEach((i) => {
+        yrs[i.year] = yrs[i.year] || { year: i.year, count: 0, total_bytes: 0 };
+        yrs[i.year].count += 1;
+        yrs[i.year].total_bytes += i.size_bytes;
+      });
+      return {
+        total_items: items.length,
+        total_bytes: bytesOf(items),
+        photos_count: sumCat("Photos").length, photos_bytes: bytesOf(sumCat("Photos")),
+        screenshots_count: sumCat("Screenshots").length, screenshots_bytes: bytesOf(sumCat("Screenshots")),
+        videos_count: sumCat("Videos").length, videos_bytes: bytesOf(sumCat("Videos")),
+        live_photos_count: sumCat("LivePhotos").length, live_photos_bytes: bytesOf(sumCat("LivePhotos")),
+        downloads_count: sumCat("Downloads_Other").length, downloads_bytes: bytesOf(sumCat("Downloads_Other")),
+        years: Object.values(yrs).sort((a, b) => a.year - b.year),
+      };
+    }
+
     async function runXRay() {
       const btn = document.getElementById("scanBtn");
-      btn.textContent = "Scanning…";
+      btn.innerHTML = `<span class="spinner"></span> Scanning`;
       btn.disabled = true;
-      const res = await fetch("/api/xray", { method: "POST" });
+      let x;
+      if (CLOUD_DEMO) {
+        await new Promise((r) => setTimeout(r, 350));
+        x = computeCloudXRay();
+      } else {
+        const res = await fetch("/api/xray", { method: "POST" });
+        if (!res.ok) { btn.textContent = "Scan Media"; btn.disabled = false; return; }
+        x = await res.json();
+      }
       btn.textContent = "Scan Media";
       btn.disabled = false;
-      if (!res.ok) return;
-      const x = await res.json();
+
       state.xray = x;
       state.selectedYears = new Set(x.years.map((y) => y.year));
-
       document.getElementById("xrayEmpty").classList.add("hidden");
       document.getElementById("xrayContent").classList.remove("hidden");
 
@@ -921,11 +1330,11 @@
       document.getElementById("barDownloads").style.width = ((x.downloads_bytes / tot) * 100).toFixed(1) + "%";
 
       document.getElementById("xrayLegend").innerHTML = `
-        <span style="cursor:pointer" data-quick="photos_only"><i class="dot" style="background:var(--accent)"></i>Photos: <strong>${x.photos_count}</strong> (${fmtBytes(x.photos_bytes)})</span>
-        <span style="cursor:pointer" data-quick="screenshots_only"><i class="dot" style="background:var(--amber)"></i>Screenshots: <strong>${x.screenshots_count}</strong> (${fmtBytes(x.screenshots_bytes)})</span>
-        <span style="cursor:pointer" data-quick="videos_only"><i class="dot" style="background:var(--purple)"></i>Videos: <strong>${x.videos_count}</strong> (${fmtBytes(x.videos_bytes)})</span>
-        <span><i class="dot" style="background:var(--teal)"></i>Live Photos: <strong>${x.live_photos_count}</strong> (${fmtBytes(x.live_photos_bytes)})</span>
-        <span style="cursor:pointer" data-quick="downloads_only"><i class="dot" style="background:#f472b6"></i>Downloads/Other: <strong>${x.downloads_count}</strong> (${fmtBytes(x.downloads_bytes)})</span>
+        <span data-quick="photos_only"><i class="dot" style="background:var(--accent)"></i>Photos: <strong>${x.photos_count}</strong> (${fmtBytes(x.photos_bytes)})</span>
+        <span data-quick="screenshots_only"><i class="dot" style="background:var(--amber)"></i>Screenshots: <strong>${x.screenshots_count}</strong> (${fmtBytes(x.screenshots_bytes)})</span>
+        <span data-quick="videos_only"><i class="dot" style="background:var(--indigo)"></i>Videos: <strong>${x.videos_count}</strong> (${fmtBytes(x.videos_bytes)})</span>
+        <span><i class="dot" style="background:var(--mint)"></i>Live Photos: <strong>${x.live_photos_count}</strong> (${fmtBytes(x.live_photos_bytes)})</span>
+        <span data-quick="downloads_only"><i class="dot" style="background:var(--pink)"></i>Downloads: <strong>${x.downloads_count}</strong> (${fmtBytes(x.downloads_bytes)})</span>
       `;
       document.querySelectorAll("#xrayLegend [data-quick]").forEach((el) => {
         el.addEventListener("click", () => {
@@ -947,7 +1356,7 @@
       box.innerHTML = state.xray.years.map((y) => `
         <button class="year-pill ${state.selectedYears.has(y.year) ? 'selected' : ''}" data-yr="${y.year}">
           ${y.year}
-          <span>${y.count} items • ${fmtBytes(y.total_bytes)}</span>
+          <span>${y.count.toLocaleString()} items • ${fmtBytes(y.total_bytes)}</span>
         </button>
       `).join("");
       box.querySelectorAll(".year-pill").forEach((pill) => {
@@ -973,47 +1382,68 @@
       });
     });
 
+    function filterCloudItems() {
+      return state.cloudItems.filter((i) => {
+        if (state.skipCategories.has(i.category)) return false;
+        if (state.filterMode === "photos_only") return i.category === "Photos";
+        if (state.filterMode === "screenshots_only") return i.category === "Screenshots";
+        if (state.filterMode === "videos_only") return i.category === "Videos";
+        if (state.filterMode === "downloads_only") return i.category === "Downloads_Other";
+        if (state.filterMode === "big_videos") return i.category === "Videos" && i.size_bytes >= 50 * 1024 * 1024;
+        if (state.filterMode === "years") return state.selectedYears.has(i.year);
+        if (state.filterMode === "days") return state.selectedDays.has(i.date);
+        return true;
+      });
+    }
+
     async function updatePlan() {
       if (!state.xray) return;
       const d = currentDest();
-      // If no Pen Drive is plugged in yet, preview against a standard 128 GB USB (~118 GB usable)
       const destFree = d ? d.free_bytes : 118 * 1024 * 1024 * 1024;
-      const res = await fetch("/api/plan", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          filter_mode: state.filterMode,
-          dest_free_bytes: destFree,
-          selected_years: Array.from(state.selectedYears),
-          selected_days: Array.from(state.selectedDays),
-          skip_categories: Array.from(state.skipCategories),
-          write_speed_mbps: d ? d.write_speed_mbps : null,
-        }),
-      });
-      const plan = await res.json();
+      let plan;
+      if (CLOUD_DEMO) {
+        const chosen = filterCloudItems();
+        const bytes = chosen.reduce((a, b) => a + b.size_bytes, 0);
+        plan = {
+          selected_count: chosen.length,
+          selected_bytes: bytes,
+          fits_destination: bytes <= destFree * 0.96,
+          headroom_bytes: destFree - bytes,
+          estimated_seconds: bytes > 0 ? Math.max(1, (bytes / (1024 * 1024)) / (d?.write_speed_mbps || 35)) : 0,
+        };
+      } else {
+        const res = await fetch("/api/plan", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            filter_mode: state.filterMode,
+            dest_free_bytes: destFree,
+            selected_years: Array.from(state.selectedYears),
+            selected_days: Array.from(state.selectedDays),
+            skip_categories: Array.from(state.skipCategories),
+            write_speed_mbps: d ? d.write_speed_mbps : null,
+          }),
+        });
+        plan = await res.json();
+      }
+
       document.getElementById("planHeadline").textContent =
         `${plan.selected_count.toLocaleString()} items selected (${fmtBytes(plan.selected_bytes)})`;
-
       const etaMin = plan.estimated_seconds
-        ? (plan.estimated_seconds >= 60
-            ? `~${Math.ceil(plan.estimated_seconds / 60)} min`
-            : `~${Math.max(1, Math.ceil(plan.estimated_seconds))}s`)
+        ? (plan.estimated_seconds >= 60 ? `~${Math.ceil(plan.estimated_seconds / 60)} min` : `~${Math.max(1, Math.ceil(plan.estimated_seconds))}s`)
         : "";
       const badge = document.getElementById("planFitBadge");
 
       if (!d) {
-        document.getElementById("planSub").textContent =
-          `Previewing against 128 GB Pen Drive • Plug in USB or switch Destination to MacBook above`;
-        badge.textContent = "Select Pen Drive or MacBook";
+        document.getElementById("planSub").textContent = "Previewing against 128 GB USB • Plug in Pen Drive or select MacBook above";
+        badge.textContent = "Select Drive";
         badge.className = "chip warn";
         document.getElementById("startOffloadBtn").disabled = true;
         await loadPreview(true);
         return;
       }
-
       document.getElementById("planSub").textContent =
-        `Drive headroom after copy: ${fmtBytes(plan.headroom_bytes)}` +
-        (etaMin ? ` • Est. ${etaMin}` : "");
+        `Headroom after copy: ${fmtBytes(plan.headroom_bytes)}` + (etaMin ? ` • Est. ${etaMin}` : "");
       badge.textContent = plan.fits_destination ? "Fits Drive ✓" : "Exceeds Drive — Use Auto-Fit";
       badge.className = "chip " + (plan.fits_destination ? "good" : "bad");
       document.getElementById("startOffloadBtn").disabled =
@@ -1024,28 +1454,63 @@
     async function loadPreview(reset = true) {
       if (!state.xray) return;
       if (reset) state.previewOffset = 0;
-      const d = currentDest();
-      const destFree = d ? d.free_bytes : 118 * 1024 * 1024 * 1024;
-      const res = await fetch("/api/preview", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          filter_mode: state.filterMode,
-          dest_free_bytes: destFree,
-          selected_years: Array.from(state.selectedYears),
-          selected_days: Array.from(state.selectedDays),
-          skip_categories: Array.from(state.skipCategories),
-          folder_depth: state.folderDepth,
-          day_filter: state.previewDay,
-          category_filter: state.previewCat,
-          offset: state.previewOffset,
-          limit: 24,
-        }),
-      });
-      if (!res.ok) return;
-      const data = await res.json();
-      state.previewTotal = data.total_matching;
+      let data;
+      if (CLOUD_DEMO) {
+        const chosen = filterCloudItems();
+        const byYr = {};
+        chosen.forEach((it) => {
+          const yr = it.date.slice(0, 4), mo = it.date.slice(0, 7), dy = it.date;
+          byYr[yr] = byYr[yr] || { year: yr, count: 0, bytes: 0, months: {} };
+          byYr[yr].count++; byYr[yr].bytes += it.size_bytes;
+          const m = byYr[yr].months[mo] = byYr[yr].months[mo] || { month: mo, count: 0, bytes: 0, days: {} };
+          m.count++; m.bytes += it.size_bytes;
+          const dObj = m.days[dy] = m.days[dy] || { day: dy, count: 0, bytes: 0, categories: {} };
+          dObj.count++; dObj.bytes += it.size_bytes;
+          const cObj = dObj.categories[it.category] = dObj.categories[it.category] || { name: it.category, count: 0, bytes: 0 };
+          cObj.count++; cObj.bytes += it.size_bytes;
+        });
+        const tree = Object.values(byYr).sort((a, b) => b.year.localeCompare(a.year)).map((y) => ({
+          ...y,
+          months: Object.values(y.months).sort((a, b) => b.month.localeCompare(a.month)).map((m) => ({
+            ...m,
+            days: Object.values(m.days).sort((a, b) => b.day.localeCompare(a.day)).map((dObj) => ({
+              ...dObj,
+              categories: Object.values(dObj.categories),
+            })),
+          })),
+        }));
+        const filtered = chosen.filter((it) =>
+          (!state.previewDay || it.date === state.previewDay) &&
+          (!state.previewCat || it.category === state.previewCat)
+        ).map((it) => ({
+          ...it,
+          planned_path: `${it.date.slice(0, 4)}/${it.date.slice(0, 7)}/${it.date}/${it.category}/${it.name}`,
+        }));
+        data = { total_matching: filtered.length, folder_tree: tree, items: filtered };
+      } else {
+        const d = currentDest();
+        const destFree = d ? d.free_bytes : 118 * 1024 * 1024 * 1024;
+        const res = await fetch("/api/preview", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            filter_mode: state.filterMode,
+            dest_free_bytes: destFree,
+            selected_years: Array.from(state.selectedYears),
+            selected_days: Array.from(state.selectedDays),
+            skip_categories: Array.from(state.skipCategories),
+            folder_depth: state.folderDepth,
+            day_filter: state.previewDay,
+            category_filter: state.previewCat,
+            offset: state.previewOffset,
+            limit: 24,
+          }),
+        });
+        if (!res.ok) return;
+        data = await res.json();
+      }
 
+      state.previewTotal = data.total_matching;
       const chip = document.getElementById("activeFolderChip");
       if (state.previewDay || state.previewCat) {
         chip.textContent = `${state.previewDay || "All Days"}${state.previewCat ? " / " + state.previewCat : ""} ✕`;
@@ -1053,40 +1518,35 @@
       } else {
         chip.classList.add("hidden");
       }
-      document.getElementById("previewCountLabel").textContent =
-        `${data.total_matching.toLocaleString()} item(s) in view`;
-
+      document.getElementById("previewCountLabel").textContent = `${data.total_matching.toLocaleString()} item(s)`;
       if (reset) {
         renderFolderTree(data.folder_tree);
         document.getElementById("photoGridBox").innerHTML = "";
       }
       appendPhotoTiles(data.items);
       state.previewOffset += data.items.length;
-      document.getElementById("loadMoreBtn").classList.toggle(
-        "hidden",
-        state.previewOffset >= state.previewTotal
-      );
+      document.getElementById("loadMoreBtn").classList.toggle("hidden", state.previewOffset >= state.previewTotal);
     }
 
     function renderFolderTree(tree) {
       const box = document.getElementById("folderTreeBox");
       if (!tree.length) {
-        box.innerHTML = `<div style="color:var(--muted); font-size:0.8rem; padding:0.5rem;">No folders in current selection.</div>`;
+        box.innerHTML = `<div style="color:var(--text-secondary); font-size:0.8rem; padding:0.5rem;">No folders in current selection.</div>`;
         return;
       }
       box.innerHTML = tree.map((yr, yi) => `
         <details ${yi === 0 ? "open" : ""}>
-          <summary><span>📁 ${yr.year}</span><span style="color:var(--muted); font-weight:500;">${yr.count.toLocaleString()} items • ${fmtBytes(yr.bytes)}</span></summary>
+          <summary><span>📁 ${yr.year}</span><span style="color:var(--text-secondary); font-weight:500;">${yr.count.toLocaleString()} items • ${fmtBytes(yr.bytes)}</span></summary>
           <div style="margin-top:0.45rem; display:flex; flex-direction:column; gap:0.35rem; padding-left:0.65rem;">
             ${yr.months.map((mo, mi) => `
               <details ${yi === 0 && mi === 0 ? "open" : ""}>
-                <summary><span>📂 ${mo.month}</span><span style="color:var(--muted); font-weight:500;">${mo.count.toLocaleString()} items • ${fmtBytes(mo.bytes)}</span></summary>
+                <summary><span>📂 ${mo.month}</span><span style="color:var(--text-secondary); font-weight:500;">${mo.count.toLocaleString()} items • ${fmtBytes(mo.bytes)}</span></summary>
                 <div style="margin-top:0.35rem; padding-left:0.45rem;">
                   ${mo.days.map((dy) => `
                     <div class="day-row">
                       <label style="display:flex; align-items:center; gap:0.45rem; cursor:pointer;">
                         <input type="checkbox" class="day-chk" data-day="${dy.day}" ${state.filterMode !== "days" || state.selectedDays.has(dy.day) ? "checked" : ""} />
-                        <span>📅 <strong>${dy.day}</strong> <span style="color:var(--muted);">(${fmtBytes(dy.bytes)})</span></span>
+                        <span><strong>${dy.day}</strong> <span style="color:var(--text-secondary);">(${fmtBytes(dy.bytes)})</span></span>
                       </label>
                       <div style="display:flex; gap:0.35rem; flex-wrap:wrap;">
                         ${dy.categories.map((c) => `
@@ -1112,7 +1572,6 @@
           loadPreview(true);
         });
       });
-
       box.querySelectorAll(".day-chk").forEach((chk) => {
         chk.addEventListener("change", () => {
           const allChecked = Array.from(box.querySelectorAll(".day-chk:checked")).map((c) => c.dataset.day);
@@ -1139,7 +1598,7 @@
         tile.addEventListener("click", () => {
           document.getElementById("lbImg").src = it.thumb_url;
           document.getElementById("lbName").textContent = it.name;
-          document.getElementById("lbPath").textContent = "Destination: LocalLens_Archive/" + it.planned_path;
+          document.getElementById("lbPath").textContent = "Destination: FreeMyiPhone_Archive/" + it.planned_path;
           document.getElementById("lbMeta").innerHTML = `
             <span class="chip">${it.category}</span>
             <span class="chip">${it.date}</span>
@@ -1153,33 +1612,55 @@
 
     function switchPreviewTab(tab) {
       state.previewTab = tab;
-      document.querySelectorAll("#previewTabSeg button").forEach((b) =>
-        b.classList.toggle("active", b.dataset.pt === tab)
-      );
+      document.querySelectorAll("#previewTabSeg button").forEach((b) => b.classList.toggle("active", b.dataset.pt === tab));
       document.getElementById("folderTreeBox").classList.toggle("hidden", tab !== "folders");
       document.getElementById("photoGridWrap").classList.toggle("hidden", tab !== "photos");
     }
-
-    document.querySelectorAll("#previewTabSeg button").forEach((btn) => {
-      btn.addEventListener("click", () => switchPreviewTab(btn.dataset.pt));
-    });
-    document.getElementById("activeFolderChip").addEventListener("click", () => {
-      state.previewDay = null;
-      state.previewCat = null;
-      loadPreview(true);
-    });
+    document.querySelectorAll("#previewTabSeg button").forEach((b) => b.addEventListener("click", () => switchPreviewTab(b.dataset.pt)));
+    document.getElementById("activeFolderChip").addEventListener("click", () => { state.previewDay = null; state.previewCat = null; loadPreview(true); });
     document.getElementById("loadMoreBtn").addEventListener("click", () => loadPreview(false));
-    document.getElementById("lbCloseBtn").addEventListener("click", () => {
-      document.getElementById("lightbox").classList.remove("open");
-    });
-    document.getElementById("lightbox").addEventListener("click", (e) => {
-      if (e.target.id === "lightbox") e.target.classList.remove("open");
-    });
+    document.getElementById("lbCloseBtn").addEventListener("click", () => document.getElementById("lightbox").classList.remove("open"));
+    document.getElementById("lightbox").addEventListener("click", (e) => { if (e.target.id === "lightbox") e.target.classList.remove("open"); });
 
+    /* Start Offload (Real USB or Interactive Cloud Demo) */
     document.getElementById("startOffloadBtn").addEventListener("click", async () => {
       const d = currentDest();
       if (!d) return;
       document.getElementById("startOffloadBtn").disabled = true;
+
+      if (CLOUD_DEMO) {
+        const chosen = filterCloudItems();
+        const totalB = chosen.reduce((a, b) => a + b.size_bytes, 0);
+        let doneB = 0;
+        const treeLines = [];
+        for (let i = 0; i < chosen.length; i++) {
+          const it = chosen[i];
+          doneB += it.size_bytes;
+          const pct = Math.round((doneB / Math.max(1, totalB)) * 100);
+          document.getElementById("transferPct").textContent = pct + "%";
+          setRing(document.getElementById("transferRing"), pct, "var(--green)");
+          document.getElementById("transferStatus").textContent = `Verifying ${i + 1} / ${chosen.length}`;
+          document.getElementById("transferFile").textContent = `${it.name} • ${fmtBytes(doneB)} / ${fmtBytes(totalB)} • 31.4 MB/s`;
+          treeLines.push(`${it.date.slice(0,4)}/${it.date.slice(0,7)}/${it.date}/${it.category}/${it.name}`);
+          const tp = document.getElementById("treePreview");
+          tp.classList.remove("hidden");
+          tp.innerHTML = treeLines.map((p) => "📁 " + p).join("<br/>");
+          await new Promise((r) => setTimeout(r, 260));
+        }
+        document.getElementById("transferStatus").textContent = `100% SHA-256 Verified (${chosen.length} files)`;
+        document.getElementById("transferFile").textContent = `${fmtBytes(totalB)} verified • ${d.archive_path}`;
+        document.getElementById("cleanupLockBadge").textContent = "Verified & Unlocked ✓";
+        document.getElementById("cleanupLockBadge").className = "chip good";
+        document.getElementById("cleanupHeadline").textContent = `${chosen.length} Verified Files (${fmtBytes(totalB)})`;
+        document.getElementById("cleanupSub").textContent = "Proven intact on your drive with SHA-256.";
+        const rb = document.getElementById("cleanupRangeBox");
+        rb.classList.remove("hidden");
+        rb.innerHTML = `<strong>Verified Date Range:</strong> ${chosen[0]?.date} → ${chosen[chosen.length-1]?.date}`;
+        document.getElementById("cleanupBtn").disabled = false;
+        document.getElementById("startOffloadBtn").disabled = false;
+        return;
+      }
+
       const res = await fetch("/api/offload/start", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -1195,6 +1676,7 @@
       });
       if (!res.ok) {
         alert((await res.json()).detail || "Failed to start offload");
+        document.getElementById("startOffloadBtn").disabled = false;
         return;
       }
       state.isRunning = true;
@@ -1204,6 +1686,7 @@
     });
 
     async function refreshVaultStatus() {
+      if (CLOUD_DEMO) return;
       const d = currentDest();
       const q = d ? "?archive_path=" + encodeURIComponent(d.archive_path) : "";
       const res = await fetch("/api/offload/status" + q);
@@ -1223,12 +1706,13 @@
         document.getElementById("transferStatus").textContent = st.running
           ? `Verifying ${st.verified_files.toLocaleString()} / ${st.total_files.toLocaleString()}`
           : st.phase === "stopped"
-            ? `Paused (${st.verified_files.toLocaleString()} verified — Resume anytime)`
+            ? `Paused (${st.verified_files.toLocaleString()} verified)`
             : `100% SHA-256 Verified (${st.verified_files.toLocaleString()} files)`;
         document.getElementById("transferFile").textContent = st.running
           ? `${st.current_file} • ${fmtBytes(st.verified_bytes)} / ${fmtBytes(st.total_bytes)}${speedNote}${etaNote}${errNote}`
           : `${fmtBytes(st.verified_bytes)} verified${errNote} • ${d ? d.archive_path : st.dest_archive_path}`;
       }
+
       document.getElementById("stopOffloadBtn").classList.toggle("hidden", !st.running);
       document.getElementById("resortVaultBtn").disabled = Boolean(st.running);
       document.getElementById("verifyVaultBtn").disabled = Boolean(st.running);
@@ -1254,43 +1738,89 @@
       const pending = v ? v.pending_cleanup_count : 0;
       const pendingBytes = v ? v.pending_cleanup_bytes : 0;
       const lockBadge = document.getElementById("cleanupLockBadge");
+      const rangeBox = document.getElementById("cleanupRangeBox");
+
       if (pending > 0) {
         lockBadge.textContent = "Verified & Unlocked ✓";
         lockBadge.className = "chip good";
-        document.getElementById("cleanupHeadline").textContent = `${pending} Verified Files (${fmtBytes(pendingBytes)})`;
-        document.getElementById("cleanupSub").textContent = "Proven intact on your drive with SHA-256. Safe to move to iPhone Recently Deleted.";
-        document.getElementById("cleanupBtn").disabled = false;
+        document.getElementById("cleanupHeadline").textContent = `${pending.toLocaleString()} Verified Files (${fmtBytes(pendingBytes)})`;
+        document.getElementById("cleanupSub").textContent = "Proven intact on your drive with SHA-256.";
+        if (v.verified_min_date && v.verified_max_date) {
+          rangeBox.classList.remove("hidden");
+          rangeBox.innerHTML = `<strong>Safe to clear on iPhone:</strong> ${v.verified_min_date} → ${v.verified_max_date}`;
+        }
+        if (!st.running) document.getElementById("cleanupBtn").disabled = false;
       } else {
+        rangeBox.classList.add("hidden");
         lockBadge.textContent = v && v.already_cleaned_count > 0 ? "Cleaned ✓" : "Locked until verified";
         lockBadge.className = "chip";
         document.getElementById("cleanupHeadline").textContent = v && v.already_cleaned_count > 0
-          ? `${v.already_cleaned_count} Moved to Recently Deleted`
+          ? `${v.already_cleaned_count.toLocaleString()} Moved to Recently Deleted`
           : "0 Verified Files";
         document.getElementById("cleanupBtn").disabled = true;
       }
     }
 
+    /* Buttons with Apple Spinner Loaders */
     document.getElementById("verifyVaultBtn").addEventListener("click", async () => {
       const d = currentDest();
       if (!d) return;
       const btn = document.getElementById("verifyVaultBtn");
-      btn.textContent = "Checking…";
+      btn.innerHTML = `<span class="spinner"></span> Auditing`;
+      btn.disabled = true;
+      if (CLOUD_DEMO) {
+        await new Promise((r) => setTimeout(r, 700));
+        btn.innerHTML = `✓ All Intact`;
+        btn.disabled = false;
+        return;
+      }
       const res = await fetch("/api/verify", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ archive_path: d.archive_path }),
       });
       const data = await res.json();
-      btn.textContent = data.healthy ? `✓ ${data.verified_ok} Intact` : "⚠ Mismatch!";
+      btn.innerHTML = data.healthy ? `✓ ${data.verified_ok} Intact` : "⚠ Mismatch!";
+      btn.disabled = false;
+    });
+
+    document.getElementById("resortVaultBtn").addEventListener("click", async () => {
+      const d = currentDest();
+      if (!d) return;
+      const btn = document.getElementById("resortVaultBtn");
+      btn.innerHTML = `<span class="spinner"></span> Sorting`;
+      btn.disabled = true;
+      if (CLOUD_DEMO) {
+        await new Promise((r) => setTimeout(r, 600));
+        btn.innerHTML = `✓ Sorted`;
+        btn.disabled = false;
+        return;
+      }
+      const res = await fetch("/api/resort", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ archive_path: d.archive_path }),
+      });
+      const data = await res.json();
+      btn.innerHTML = `✓ Moved ${data.moved}`;
+      btn.disabled = false;
+      await refreshVaultStatus();
     });
 
     document.getElementById("cleanupBtn").addEventListener("click", async () => {
       const d = currentDest();
       if (!d) return;
-      const confirm_icloud = document.getElementById("icloudCheck").checked;
       const btn = document.getElementById("cleanupBtn");
-      btn.textContent = "Moving to Recently Deleted…";
+      btn.innerHTML = `<span class="spinner"></span> Moving to Recently Deleted…`;
       btn.disabled = true;
+      if (CLOUD_DEMO) {
+        await new Promise((r) => setTimeout(r, 900));
+        btn.textContent = "Move Verified to Recently Deleted";
+        document.getElementById("cleanupLockBadge").textContent = "Moved to Recently Deleted ✓";
+        document.getElementById("cleanupSub").textContent = "Demo complete! Open Photos -> Recently Deleted on iPhone to reclaim space.";
+        return;
+      }
+      const confirm_icloud = document.getElementById("icloudCheck").checked;
       const res = await fetch("/api/cleanup", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -1312,12 +1842,10 @@
         const cat = btn.dataset.skip;
         if (state.skipCategories.has(cat)) {
           state.skipCategories.delete(cat);
-          btn.style.background = "";
-          btn.style.color = "";
+          btn.classList.remove("active-skip");
         } else {
           state.skipCategories.add(cat);
-          btn.style.background = "var(--accent)";
-          btn.style.color = "#fff";
+          btn.classList.add("active-skip");
         }
         if (state.xray) updatePlan();
       });
@@ -1331,23 +1859,8 @@
       });
     });
 
-    document.getElementById("resortVaultBtn").addEventListener("click", async () => {
-      const d = currentDest();
-      if (!d) return;
-      const btn = document.getElementById("resortVaultBtn");
-      btn.textContent = "Re-sorting…";
-      const res = await fetch("/api/resort", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ archive_path: d.archive_path }),
-      });
-      const data = await res.json();
-      btn.textContent = `✓ Moved ${data.moved}`;
-      await refreshVaultStatus();
-    });
-
     document.getElementById("stopOffloadBtn").addEventListener("click", async () => {
-      document.getElementById("stopOffloadBtn").textContent = "Stopping…";
+      document.getElementById("stopOffloadBtn").innerHTML = `<span class="spinner"></span> Stopping`;
       await fetch("/api/offload/stop", { method: "POST" });
     });
 

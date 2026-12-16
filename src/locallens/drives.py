@@ -12,7 +12,7 @@ from uuid import uuid4
 
 from locallens.models import DestinationKind, DriveInfo
 
-ARCHIVE_FOLDER_NAME = "LocalLens_Archive"
+ARCHIVE_FOLDER_NAME = "FreeMyiPhone_Archive"
 SYSTEM_VOLUMES_IGNORE: frozenset[str] = frozenset(
     {
         "Macintosh HD",

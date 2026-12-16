@@ -698,7 +698,15 @@ class LocalFolderProvider:
         discovered_paths: list[Path] = []
         for cur_root, dirs, files in os.walk(self.root_dir, followlinks=False):
             dirs[:] = sorted(
-                d for d in dirs if d not in {".locallens", ".RecentlyDeleted", "LocalLens_Archive"}
+                d
+                for d in dirs
+                if d
+                not in {
+                    ".locallens",
+                    ".RecentlyDeleted",
+                    "LocalLens_Archive",
+                    "FreeMyiPhone_Archive",
+                }
             )
             root_p = Path(cur_root)
             for fname in sorted(files):
